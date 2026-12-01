@@ -87,9 +87,6 @@ class DeviceRelay:
 
     # --- what the Local Tools use ------------------------------------------
 
-    def device_names(self, owner: Owner) -> list[str]:
-        return sorted(self._devices.get(owner, {}))
-
     async def call(
         self,
         owner: Owner | None,
