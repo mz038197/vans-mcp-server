@@ -1,0 +1,203 @@
+"""Cloud tools over MCP HTTP: the router answers with the caller's own key (ADR 0005)."""
+
+from __future__ import annotations
+
+import importlib
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+from starlette.testclient import TestClient
+
+from vans_mcp_server.key_check import KeyCheckClient
+from vans_mcp_server.router_client import RouterClient
+
+CONTRACTS = Path(__file__).parent / "fixtures" / "key_check"
+STUDENT_KEY = "vcr_sk_student_secret_value"
+SERVICE_CREDENTIAL = "svc-credential"
+ACCEPT = "application/json, text/event-stream"
+INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2024-11-05",
+        "capabilities": {},
+        "clientInfo": {"name": "test", "version": "0"},
+    },
+}
+
+
+def contract(name: str) -> dict:
+    return json.loads((CONTRACTS / name).read_text(encoding="utf-8"))
+
+
+class FakeRouter:
+    """Answers the Key Check and the student-facing calls of the router."""
+
+    def __init__(self, search_answer: tuple[int, dict]) -> None:
+        self.search_answer = search_answer
+        self.searches: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/internal/key-check":
+            return httpx.Response(200, json=contract("classroom-accepted.json"))
+        if request.url.path == "/v1/search":
+            self.searches.append(request)
+            status, body = self.search_answer
+            return httpx.Response(status, json=body)
+        return httpx.Response(404, json={"detail": "not found"})
+
+
+@pytest.fixture
+def app_with_router(monkeypatch):
+    def build(router: FakeRouter):
+        monkeypatch.delenv("MCP_DEV_BYPASS_KEY", raising=False)
+        monkeypatch.delenv("FLY_APP_NAME", raising=False)
+        monkeypatch.delenv("VANS_MCP_DATABASE_URL", raising=False)
+        import vans_mcp_server.app as app_module
+
+        importlib.reload(app_module)
+        transport = httpx.MockTransport(router)
+        app_module.auth.key_check = KeyCheckClient(
+            vcr_url="https://router.test",
+            service_credential=SERVICE_CREDENTIAL,
+            transport=transport,
+        )
+        app_module.router = RouterClient(
+            vcr_url="https://router.test", transport=transport
+        )
+        return app_module
+
+    return build
+
+
+def _rpc_result(response: httpx.Response) -> dict:
+    if response.headers.get("content-type", "").startswith("text/event-stream"):
+        for line in response.text.splitlines():
+            if line.startswith("data: "):
+                return json.loads(line[len("data: ") :])
+        raise AssertionError(response.text)
+    return response.json()
+
+
+def _call_tool(
+    client: TestClient, entry: str, tool: str, arguments: dict
+) -> dict:
+    headers = {
+        "Authorization": f"Bearer {STUDENT_KEY}",
+        "Accept": ACCEPT,
+        "Content-Type": "application/json",
+    }
+    init = client.post(f"{entry}/", headers=headers, json=INITIALIZE)
+    assert init.status_code == 200, init.text
+    session = init.headers.get("mcp-session-id")
+    if session:
+        headers["mcp-session-id"] = session
+    client.post(
+        f"{entry}/",
+        headers=headers,
+        json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+    )
+    res = client.post(
+        f"{entry}/",
+        headers=headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments},
+        },
+    )
+    assert res.status_code == 200, res.text
+    result = _rpc_result(res)["result"]
+    return json.loads(result["content"][0]["text"])
+
+
+SEARCH_ANSWER = {
+    "results": [
+        {
+            "query": "台北 週末 天氣",
+            "title": "台北市天氣預報",
+            "url": "https://weather.example/taipei",
+            "text": "週六晴，週日午後雷陣雨。",
+        }
+    ]
+}
+
+
+@pytest.mark.parametrize("entry", ["/mcp", "/mcp-oauth"])
+def test_web_search_answers_with_titles_links_and_excerpts(app_with_router, entry):
+    router = FakeRouter((200, SEARCH_ANSWER))
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _call_tool(client, entry, "web_search", {"queries": ["台北 週末 天氣"]})
+
+    assert out == {
+        "results": [
+            {
+                "query": "台北 週末 天氣",
+                "title": "台北市天氣預報",
+                "link": "https://weather.example/taipei",
+                "excerpt": "週六晴，週日午後雷陣雨。",
+            }
+        ]
+    }
+    [search] = router.searches
+    assert search.headers["authorization"] == f"Bearer {STUDENT_KEY}"
+    assert SERVICE_CREDENTIAL not in search.headers["authorization"]
+    assert json.loads(search.content) == {"queries": ["台北 週末 天氣"]}
+
+
+def _openai_error(code: str, message: str, error_type: str) -> dict:
+    return {"error": {"message": message, "type": error_type, "param": None, "code": code}}
+
+
+def test_web_search_disabled_tells_the_student_to_ask_the_teacher(app_with_router):
+    router = FakeRouter(
+        (403, _openai_error("web_search_disabled", "此課堂未開放網路搜尋", "invalid_request_error"))
+    )
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _call_tool(client, "/mcp-oauth", "web_search", {"queries": ["天氣"]})
+
+    assert out["error"] == "web_search_disabled"
+    assert "網路搜尋與讀取" in out["message"]
+    assert "老師" in out["message"]
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "error_type", "words"),
+    [
+        (429, "web_search_rate_limited", "rate_limit_error", "太頻繁"),
+        (503, "web_search_unavailable", "server_error", "無法使用"),
+    ],
+)
+def test_web_search_other_refusals_get_their_own_sentence(
+    app_with_router, status, code, error_type, words
+):
+    router = FakeRouter((status, _openai_error(code, "router wording", error_type)))
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _call_tool(client, "/mcp", "web_search", {"queries": ["天氣"]})
+
+    assert out["error"] == code
+    assert words in out["message"]
+    assert "網路搜尋與讀取" not in out["message"]
+
+
+def test_web_search_refuses_more_than_three_queries_without_calling_the_router(
+    app_with_router,
+):
+    router = FakeRouter((200, SEARCH_ANSWER))
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _call_tool(client, "/mcp", "web_search", {"queries": ["a", "b", "c", "d"]})
+
+    assert out["error"] == "invalid_queries"
+    assert router.searches == []
