@@ -2000,6 +2000,51 @@ async def web_search(queries: list[str]) -> str:
 
 
 @mcp.tool(
+    name="web_fetch",
+    annotations={
+        "title": "Read web pages",
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": True,
+    },
+)
+async def web_fetch(urls: list[str], query: str | None = None) -> str:
+    """Read the text of one to three web pages, for example pages that web_search found.
+
+    Works only when the teacher has opened 網路搜尋與讀取 for the class. Each page
+    comes back as {"url", "ok", "text", "truncated", "error"}: the text when ok is
+    true, or the failure reason in error. truncated=true means the page was cut
+    and text is missing. A refusal of the whole call comes back as
+    {"error", "message"}; pass the message on to the student.
+
+    Args:
+        urls: One to three http:// or https:// addresses, each up to 2048 characters.
+        query: Optional. What you look for (up to 1000 characters); each page then
+            returns only the parts that match it best.
+    """
+    timer = timed_tool()
+    ok = False
+    err: str | None = None
+    out = ""
+    try:
+        with timer:
+            result = await web_tools.fetch(
+                router, api_key=_caller_api_key(), urls=urls, query=query
+            )
+            err = result.get("error")
+            out = web_tools.to_json(result)
+        ok = True
+        return out
+    except Exception as exc:
+        err = type(exc).__name__
+        _log_unexpected_failure(exc)
+        raise
+    finally:
+        _record("web_fetch", ok, timer.latency_ms, err)
+
+
+@mcp.tool(
     name="generate_image",
     annotations={
         "title": "Generate an image (optionally save it on the student's computer)",
