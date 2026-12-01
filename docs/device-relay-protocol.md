@@ -71,8 +71,36 @@ Tools and arguments (the server removes the agent's `device` argument before it 
 | `read_file` | `{"path": "src/main.py"}` | No |
 | `write_file` | `{"path": "src/main.py", "content": "..."}` | Yes |
 | `bash` | `{"command": "python main.py"}` | Yes |
+| `save_image` | `{"data": "<base64>", "mime_type": "image/png", "file_name": "image-20261201-101500.png"}` | Yes |
 
-Later tickets can add tools (for example an image save for `generate_image`, ticket #173). A Device must answer an unknown `tool` with the error `unknown_tool`.
+A Device must answer an unknown `tool` with the error `unknown_tool`.
+
+### `save_image`
+
+`generate_image` sends this call when the agent gives `save_to_device=true`. The routing and the `device` rules are the same as for `read_file`.
+
+Arguments:
+
+| Field | Value |
+|---|---|
+| `data` | The image bytes, standard base64 (not a `data:` URL). |
+| `mime_type` | One of `image/png`, `image/jpeg`, `image/webp`, `image/gif`. |
+| `file_name` | A suggested bare file name with an extension that matches `mime_type`, for example `image-20261201-101500.png`. It has no folder part. |
+
+The Device does these steps:
+
+1. Ask for a Local Tool Approval.
+2. Save the image in the `images/` folder of the Project Folder. Make the folder if it does not exist.
+3. Use only the base name of `file_name`, and keep the saved file inside `images/`. Use that name if the file does not exist. If it exists, change the name (for example `image-20261201-101500-2.png`). Do not overwrite a file.
+4. Reply with the path of the saved file, relative to the Project Folder, with forward slashes.
+
+Success reply:
+
+```json
+{"type": "result", "id": "6f1c0e...", "ok": true, "result": {"path": "images/image-20261201-101500.png"}}
+```
+
+Failure replies use the error codes in section 3 (for example `denied`, `approval_timeout`, `no_project_folder`, `invalid_arguments` for bad base64, or `failed`).
 
 For `local_status`, the server sends the call to every Device of the owner at the same time.
 
@@ -137,6 +165,16 @@ One Device:
   {"ok": true, "device": "LAPTOP", "result": {"...": "..."}}
 ]}
 ```
+
+`generate_image` with `save_to_device=true` answers with three MCP content blocks: a text line, the image, and one JSON text block for the save. The image is always there, also when the save fails.
+
+```json
+{"saved": true, "device": "ALICE-LAPTOP", "path": "images/image-20261201-101500.png"}
+{"saved": false, "device": "ALICE-LAPTOP", "error": "denied", "message": "..."}
+{"saved": false, "error": "no_device", "message": "..."}
+```
+
+A failed save keeps `error`, `message`, and, when present, `device` and `devices` from the errors below. If the image generation is refused, nothing is sent to a Device.
 
 Errors that the server makes itself:
 
