@@ -28,6 +28,9 @@ REFUSAL_SENTENCES: dict[str, str] = {
     ),
     "web_search_rate_limited": "搜尋太頻繁了，請等一分鐘後再試。",
     "web_search_unavailable": "網路搜尋目前無法使用，請稍後再試，或告訴老師。",
+    "image_generation_disabled": (
+        "這個課堂還沒有勾選任何生圖模型，請向老師詢問是否可以開放生圖。"
+    ),
 }
 UNREACHABLE_SENTENCE = "目前連不上 AI 路由服務，請稍後再試。"
 INVALID_KEY_SENTENCE = "API 金鑰已失效，請重新連結或向老師確認金鑰。"
@@ -69,11 +72,21 @@ class RouterClient:
         self, path: str, body: dict[str, Any], *, api_key: str
     ) -> dict[str, Any] | RouterRefusal:
         """POST ``body`` to ``path`` as the key holder."""
+        return await self._send("POST", path, body, api_key=api_key)
+
+    async def get(self, path: str, *, api_key: str) -> dict[str, Any] | RouterRefusal:
+        """GET ``path`` as the key holder."""
+        return await self._send("GET", path, None, api_key=api_key)
+
+    async def _send(
+        self, method: str, path: str, body: dict[str, Any] | None, *, api_key: str
+    ) -> dict[str, Any] | RouterRefusal:
         try:
             async with httpx.AsyncClient(
                 transport=self.transport, timeout=self.timeout_seconds
             ) as http:
-                response = await http.post(
+                response = await http.request(
+                    method,
                     self.vcr_url + path,
                     json=body,
                     headers={"Authorization": f"Bearer {api_key}"},
