@@ -91,7 +91,8 @@ mcp = FastMCP(
         "web_search searches the web (1-3 queries) when the class has opened "
         "網路搜尋與讀取; a refusal carries a message to pass on to the student. "
         "generate_image draws one image from a prompt with the class's image models "
-        "and returns it as image content."
+        "and returns it as image content; with save_to_device=true the student's "
+        "computer also saves it under images/ in the Project Folder after approval."
     ),
 )
 
@@ -2001,22 +2002,31 @@ async def web_search(queries: list[str]) -> str:
 @mcp.tool(
     name="generate_image",
     annotations={
-        "title": "Generate an image",
-        "readOnlyHint": True,
+        "title": "Generate an image (optionally save it on the student's computer)",
+        "readOnlyHint": False,
         "destructiveHint": False,
         "idempotentHint": False,
         "openWorldHint": True,
     },
 )
-async def generate_image(prompt: str) -> ToolResult:
+async def generate_image(
+    prompt: str, save_to_device: bool = False, device: str | None = None
+) -> ToolResult:
     """Generate one image from a text description and return the image.
 
     Uses the Image Generation Models that the teacher checked for the class.
-    Nothing is saved to the student's computer. A refusal comes back as
-    {"error", "message"}; pass the message on to the student.
+    A refusal comes back as {"error", "message"}; pass the message on to the student.
+
+    With save_to_device=true, the image is also sent to the student's computer
+    (VansPod), which saves it under images/ in the Project Folder after the student
+    approves. The answer then has a JSON text block: {"saved": true, "device",
+    "path"} or {"saved": false, "error", "message"}. The image is returned either way.
 
     Args:
         prompt: What the image should show, up to 4000 characters.
+        save_to_device: Also save the image on the student's computer.
+        device: The computer name from local_status. Used only with save_to_device;
+            may be omitted when exactly one computer is connected.
     """
     timer = timed_tool()
     ok = False
@@ -2031,16 +2041,20 @@ async def generate_image(prompt: str) -> ToolResult:
             err = result.get("error")
             refusal = TextContent(type="text", text=image_tools.to_json(result))
             return ToolResult(content=[refusal])
-        return ToolResult(
-            content=[
-                TextContent(type="text", text=f"已產生圖片（模型：{result.model}）。"),
-                ImageContent(
-                    type="image",
-                    data=base64.b64encode(result.data).decode("ascii"),
-                    mimeType=result.mime_type,
-                ),
-            ]
-        )
+        content: list[TextContent | ImageContent] = [
+            TextContent(type="text", text=f"已產生圖片（模型：{result.model}）。"),
+            ImageContent(
+                type="image",
+                data=base64.b64encode(result.data).decode("ascii"),
+                mimeType=result.mime_type,
+            ),
+        ]
+        if save_to_device:
+            saved = await image_tools.save_to_device(
+                device_relay, owner_from_claims(_claims()), result, device=device
+            )
+            content.append(TextContent(type="text", text=image_tools.to_json(saved)))
+        return ToolResult(content=content)
     except Exception as exc:
         err = type(exc).__name__
         _log_unexpected_failure(exc)
