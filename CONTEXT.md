@@ -43,3 +43,11 @@ _Avoid_: Unseen, new
 **Trash**:
 Moving one or more Messages to Trash. It is not a User Label change, it requires one confirmation for the whole set, and it is not permanent deletion.
 _Avoid_: Delete, remove, archive, TRASH label mutation
+
+**Local Tool**:
+A tool that runs on the student's own computer. This service receives the call from the student's agent and forwards it to that student's connected VansPod, which runs it and answers. This service never runs it itself.
+_Avoid_: running it on this server, a tunnel to the student's computer, a Device of another student or another Class Session
+
+**Device**:
+One VansPod connected to this service for Local Tools, named by its computer name. It belongs to the student and Class Session that the Key Check answers for its Classroom API Key. A call reaches only a Device whose student and Class Session match the caller's. One student may have several Devices at once.
+_Avoid_: matching by the key string, matching across Class Sessions, the newest connection replacing the older one
