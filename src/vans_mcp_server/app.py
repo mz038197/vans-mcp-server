@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import logging
 import os
 from html import escape
@@ -8,7 +9,9 @@ from typing import Any
 import httpx
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_access_token
+from fastmcp.tools.tool import ToolResult
 from googleapiclient.errors import HttpError
+from mcp.types import ImageContent, TextContent
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -34,6 +37,7 @@ from vans_mcp_server.signal_forwarder import start_signal_forwarding
 from vans_mcp_server.tools import calendar as calendar_tools
 from vans_mcp_server.tools import discord as discord_tools
 from vans_mcp_server.tools import gmail as gmail_tools
+from vans_mcp_server.tools import image as image_tools
 from vans_mcp_server.tools import knowledge
 from vans_mcp_server.tools.local import register_local_tools
 from vans_mcp_server.tools import tasks as tasks_tools
@@ -85,7 +89,9 @@ mcp = FastMCP(
         "User Labels are Gmail display names; System Labels cannot be changed via "
         "gmail_modify_labels or gmail_delete_label. "
         "web_search searches the web (1-3 queries) when the class has opened "
-        "網路搜尋與讀取; a refusal carries a message to pass on to the student."
+        "網路搜尋與讀取; a refusal carries a message to pass on to the student. "
+        "generate_image draws one image from a prompt with the class's image models "
+        "and returns it as image content."
     ),
 )
 
@@ -1990,6 +1996,57 @@ async def web_search(queries: list[str]) -> str:
         raise
     finally:
         _record("web_search", ok, timer.latency_ms, err)
+
+
+@mcp.tool(
+    name="generate_image",
+    annotations={
+        "title": "Generate an image",
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": False,
+        "openWorldHint": True,
+    },
+)
+async def generate_image(prompt: str) -> ToolResult:
+    """Generate one image from a text description and return the image.
+
+    Uses the Image Generation Models that the teacher checked for the class.
+    Nothing is saved to the student's computer. A refusal comes back as
+    {"error", "message"}; pass the message on to the student.
+
+    Args:
+        prompt: What the image should show, up to 4000 characters.
+    """
+    timer = timed_tool()
+    ok = False
+    err: str | None = None
+    try:
+        with timer:
+            result = await image_tools.generate(
+                router, api_key=_caller_api_key(), prompt=prompt
+            )
+        ok = True
+        if isinstance(result, dict):
+            err = result.get("error")
+            refusal = TextContent(type="text", text=image_tools.to_json(result))
+            return ToolResult(content=[refusal])
+        return ToolResult(
+            content=[
+                TextContent(type="text", text=f"已產生圖片（模型：{result.model}）。"),
+                ImageContent(
+                    type="image",
+                    data=base64.b64encode(result.data).decode("ascii"),
+                    mimeType=result.mime_type,
+                ),
+            ]
+        )
+    except Exception as exc:
+        err = type(exc).__name__
+        _log_unexpected_failure(exc)
+        raise
+    finally:
+        _record("generate_image", ok, timer.latency_ms, err)
 
 
 async def mcp_oauth_metadata(_request: Request) -> JSONResponse:
