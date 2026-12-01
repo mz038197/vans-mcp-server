@@ -46,8 +46,16 @@ _Avoid_: Delete, remove, archive, TRASH label mutation
 
 **Local Tool**:
 A tool that runs on the student's own computer. This service receives the call from the student's agent and forwards it to that student's connected VansPod, which runs it and answers. This service never runs it itself.
-_Avoid_: running it on this server, a tunnel to the student's computer, a Device of another student or another Class Session
+_Avoid_: a run on this server, a tunnel to the student's computer, a Device of another student or another Class Session
+
+**Owner**:
+Whose Devices and calls these are: the student id and the Class Session id that the Key Check answers for a key. A call reaches a Device only when both have the same Owner. A Personal API Key has an Owner without a Class Session.
+_Avoid_: the key string as the identity, a match across Class Sessions
+
+**Cloud Tool**:
+A tool that runs in this service and calls the router with the caller's own key: `web_search`, `web_fetch`, and `generate_image`. The teacher's switches and image shelf apply. It needs no Device.
+_Avoid_: Local Tool, a call with the service credential
 
 **Device**:
-One VansPod connected to this service for Local Tools, named by its computer name. It belongs to the student and Class Session that the Key Check answers for its Classroom API Key. A call reaches only a Device whose student and Class Session match the caller's. One student may have several Devices at once.
-_Avoid_: matching by the key string, matching across Class Sessions, the newest connection replacing the older one
+One VansPod connected to this service for Local Tools, named by its computer name. It belongs to the student and Class Session that the Key Check answers for its Classroom API Key. A call reaches only a Device with the same Owner as the caller. One student may have several Devices at once. A new connection with the same Owner and computer name replaces the older one.
+_Avoid_: a match by the key string, a match across Class Sessions, a new connection with another name replacing the older one

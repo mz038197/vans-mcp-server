@@ -11,13 +11,10 @@ from __future__ import annotations
 
 import base64
 import binascii
-import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
-
-import httpx
 
 from vans_mcp_server.device_relay import DeviceRelay, Owner
 from vans_mcp_server.router_client import (
@@ -26,6 +23,7 @@ from vans_mcp_server.router_client import (
     RouterClient,
     RouterRefusal,
 )
+from vans_mcp_server.tools.answers import refusal
 
 IMAGES_PATH = "/v1/images"
 IMAGE_MODELS_PATH = "/v1/images/models"
@@ -48,14 +46,6 @@ class GeneratedImage:
     data: bytes
     mime_type: str
     model: str
-
-
-def to_json(payload: dict[str, Any]) -> str:
-    return json.dumps(payload, ensure_ascii=False)
-
-
-def _refusal(code: str, message: str) -> dict[str, str]:
-    return {"error": code, "message": message}
 
 
 def _first_model(listing: dict[str, Any]) -> str | None:
@@ -89,17 +79,7 @@ async def _image_bytes(item: dict[str, Any], router: RouterClient) -> bytes | No
         except (binascii.Error, ValueError):
             return None
     if isinstance(url, str) and url.startswith(("https://", "http://")):
-        try:
-            async with httpx.AsyncClient(
-                transport=router.transport, timeout=router.timeout_seconds
-            ) as http:
-                response = await http.get(url)
-        except httpx.HTTPError as exc:
-            logger.error("image download failed (%s)", type(exc).__name__)
-            return None
-        if response.status_code == 200 and response.content:
-            return response.content
-        logger.error("image download answered HTTP %s", response.status_code)
+        return await router.download(url)
     return None
 
 
@@ -108,14 +88,14 @@ async def generate(
 ) -> GeneratedImage | dict[str, str]:
     """Return the image, or ``{"error", "message"}`` for the student."""
     if not prompt.strip() or len(prompt) > MAX_PROMPT_CHARS:
-        return _refusal("invalid_prompt", INVALID_PROMPT_SENTENCE)
+        return refusal("invalid_prompt", INVALID_PROMPT_SENTENCE)
     listing = await router.get(IMAGE_MODELS_PATH, api_key=api_key)
     if isinstance(listing, RouterRefusal):
         return listing.payload()
     model = _first_model(listing)
     if model is None:
         # A Personal API Key with an empty template shelf gets an empty list.
-        return _refusal(
+        return refusal(
             "image_generation_disabled", REFUSAL_SENTENCES["image_generation_disabled"]
         )
     answer = await router.post(
@@ -127,7 +107,7 @@ async def generate(
     data = await _image_bytes(items[0], router) if items else None
     if not data:
         logger.error("router %s answered without a readable image", IMAGES_PATH)
-        return _refusal("image_unreadable", UPSTREAM_SENTENCE)
+        return refusal("image_unreadable", UPSTREAM_SENTENCE)
     return GeneratedImage(data=data, mime_type=_mime_type(data), model=model)
 
 

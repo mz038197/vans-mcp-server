@@ -18,7 +18,7 @@ The first frame from the Device must be `hello`. The server waits 10 seconds for
 ```
 
 - `api_key`: the Classroom API Key of the student. Do not put the key in the URL.
-- `device`: the computer name. It must not be empty after trimming. The maximum length is 64 characters. The agent sees this name and sends it back in the `device` argument.
+- `device`: the computer name. It must not be empty when the spaces at its two ends are removed. The maximum length is 64 characters. The agent sees this name and sends it back in the `device` argument.
 
 The server asks the router Key Check for the key. Then it sends one of these frames.
 
@@ -42,9 +42,9 @@ Close codes:
 |---|---|---|
 | 4400 | Bad or missing `hello` (`reason: "bad_hello"`) | Fix the client. Do not retry with the same frame. |
 | 4401 | The Key Check refused the key | Do not retry. Show `message`. Retry only after the student changes the class connection. |
-| 4503 | The Key Check is not available (`reason: "unavailable"`) | Retry with a growing delay. |
+| 4503 | The Key Check is not available (`reason: "unavailable"`) | Retry after a delay that grows after each failure. |
 | 4409 | A newer connection with the same student, Class Session, and computer name replaced this one | Do not reconnect from this connection. The newer connection is the live one. |
-| 1000/1001/1006/1012 and others | Normal close, server restart, or network drop | Reconnect with a growing delay while Local Tool Access is on. |
+| 1000/1001/1006/1012 and others | Normal close, server restart, or network drop | Reconnect while Local Tool Access is on. Wait a delay that grows after each failure. |
 
 ### Owner rules
 
@@ -52,6 +52,7 @@ Close codes:
 - A call from the agent reaches only a Device with the same owner. A Device of another student, or of the same student in another Class Session, never receives it.
 - One owner may have several Devices with different computer names.
 - A new connection with the same owner and the same computer name replaces the older one. The older one is closed with 4409, and its calls in flight fail with `device_disconnected`.
+- Thus two computers with the same computer name and the same owner replace each other. Give each computer its own name.
 
 ## 2. Calls from the server
 
@@ -77,7 +78,7 @@ A Device must answer an unknown `tool` with the error `unknown_tool`.
 
 ### `save_image`
 
-`generate_image` sends this call when the agent gives `save_to_device=true`. The routing and the `device` rules are the same as for `read_file`.
+`generate_image` sends this call when the agent gives `save_to_device=true`. The rules for the route and for the `device` argument are the same as for `read_file`.
 
 Arguments:
 
@@ -144,7 +145,7 @@ The server waits 300 seconds for a reply. After that, it answers the agent with 
 {"type": "cancel", "id": "6f1c0e..."}
 ```
 
-The Device should remove a waiting approval for that `id`, or stop the work if it can. A reply after `cancel` is ignored.
+The Device should remove an approval that waits for that `id`, or stop the work if it can. A reply after `cancel` is ignored.
 
 ## 5. What the agent gets
 

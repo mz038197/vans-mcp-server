@@ -160,6 +160,28 @@ def test_a_failed_drawing_becomes_a_sentence_not_a_bare_code(app_with_router):
     assert "provider exploded" not in out["message"]
 
 
+def test_a_model_that_cannot_draw_tells_the_student_to_ask_the_teacher(app_with_router):
+    router = FakeImageRouter(
+        image=(
+            400,
+            _openai_error(
+                "image_generation_not_supported",
+                "此 provider 不支援生圖",
+                "invalid_request_error",
+            ),
+        )
+    )
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _refusal(_call(client, "/mcp", {"prompt": "貓"}))
+
+    assert out["error"] == "image_generation_not_supported"
+    assert "無法產生圖片" in out["message"]
+    assert "老師" in out["message"]
+    assert "稍後再試" not in out["message"]
+
+
 def test_blank_prompt_is_refused_without_calling_the_router(app_with_router):
     router = FakeImageRouter()
     app_module = app_with_router(router)
@@ -191,3 +213,18 @@ def test_an_image_sent_as_a_url_still_comes_back_as_image_content(app_with_route
     [image] = [b for b in result["content"] if b["type"] == "image"]
     assert image["mimeType"] == "image/jpeg"
     assert base64.b64decode(image["data"]) == JPEG_BYTES
+
+
+def test_a_router_refusal_of_an_image_is_recorded_as_a_failed_call(app_with_router):
+    router = FakeImageRouter(
+        models=(403, _openai_error("image_generation_disabled", "x", "invalid_request_error"))
+    )
+    app_module = app_with_router(router)
+    app_module.usage = test_cloud_tools.UsageSpy()
+
+    with TestClient(app_module.app) as client:
+        _call(client, "/mcp", {"prompt": "貓"})
+
+    [row] = [r for r in app_module.usage.rows if r["tool_name"] == "generate_image"]
+    assert row["success"] is False
+    assert row["error_type"] == "image_generation_disabled"

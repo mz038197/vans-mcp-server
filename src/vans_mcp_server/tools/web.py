@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from vans_mcp_server.router_client import (
@@ -10,6 +9,7 @@ from vans_mcp_server.router_client import (
     RouterClient,
     RouterRefusal,
 )
+from vans_mcp_server.tools.answers import refusal
 
 SEARCH_PATH = "/v1/search"
 MAX_QUERIES = 3
@@ -19,16 +19,13 @@ INVALID_QUERIES_SENTENCE = (
 )
 
 
-def to_json(payload: dict[str, Any]) -> str:
-    return json.dumps(payload, ensure_ascii=False)
-
-
 def _queries_error(queries: list[str]) -> dict[str, str] | None:
+    invalid = refusal("invalid_queries", INVALID_QUERIES_SENTENCE)
     if not 1 <= len(queries) <= MAX_QUERIES:
-        return {"error": "invalid_queries", "message": INVALID_QUERIES_SENTENCE}
+        return invalid
     for query in queries:
         if not query.strip() or len(query) > MAX_QUERY_CHARS:
-            return {"error": "invalid_queries", "message": INVALID_QUERIES_SENTENCE}
+            return invalid
     return None
 
 
@@ -64,7 +61,7 @@ INVALID_QUERY_SENTENCE = REFUSAL_SENTENCES["invalid_query"]
 
 
 def _urls_error(urls: list[str]) -> dict[str, str] | None:
-    invalid = {"error": "invalid_urls", "message": INVALID_URLS_SENTENCE}
+    invalid = refusal("invalid_urls", INVALID_URLS_SENTENCE)
     if not 1 <= len(urls) <= MAX_URLS:
         return invalid
     for url in urls:
@@ -79,7 +76,7 @@ def _query_error(query: str | None) -> dict[str, str] | None:
     if query is None:
         return None
     if not query.strip() or len(query) > MAX_QUERY_CHARS:
-        return {"error": "invalid_query", "message": INVALID_QUERY_SENTENCE}
+        return refusal("invalid_query", INVALID_QUERY_SENTENCE)
     return None
 
 

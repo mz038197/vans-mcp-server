@@ -2,20 +2,13 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any, Callable
 
 from fastmcp import FastMCP
 
 from vans_mcp_server.device_relay import DeviceRelay, Owner
+from vans_mcp_server.tools.answers import to_json
 from vans_mcp_server.usage import timed_tool
-
-LOCAL_TOOL_NAMES = ("local_status", "list_files", "read_file", "write_file", "bash")
-
-
-
-def _to_json(answer: dict[str, Any]) -> str:
-    return json.dumps(answer, ensure_ascii=False)
 
 
 def register_local_tools(
@@ -36,7 +29,7 @@ def register_local_tools(
                     answer = await relay.call_every_device(owner(), tool, arguments)
                 else:
                     answer = await relay.call(owner(), tool, arguments, device=device)
-            return _to_json(answer)
+            return to_json(answer)
         finally:
             record(
                 tool,

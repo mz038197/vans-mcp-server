@@ -346,3 +346,54 @@ def test_web_fetch_refuses_bad_arguments_without_calling_the_router(
     assert out["error"] == code
     assert out["message"]
     assert router.fetches == []
+
+
+class UsageSpy:
+    """Stands in for the usage log; keeps what each tool call recorded."""
+
+    def __init__(self) -> None:
+        self.rows: list[dict] = []
+
+    def record(self, **row) -> None:
+        self.rows.append(row)
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "router"),
+    [
+        (
+            "web_search",
+            {"queries": ["天氣"]},
+            FakeRouter(search_answer=(403, _openai_error("web_search_disabled", "x", "invalid_request_error"))),
+        ),
+        (
+            "web_fetch",
+            {"urls": FETCH_URLS},
+            FakeRouter(fetch_answer=(403, _openai_error("web_fetch_disabled", "x", "invalid_request_error"))),
+        ),
+    ],
+)
+def test_a_router_refusal_is_recorded_as_a_failed_call(
+    app_with_router, tool, arguments, router
+):
+    app_module = app_with_router(router)
+    app_module.usage = UsageSpy()
+
+    with TestClient(app_module.app) as client:
+        _call_tool(client, "/mcp", tool, arguments)
+
+    [row] = [r for r in app_module.usage.rows if r["tool_name"] == tool]
+    assert row["success"] is False
+    assert row["error_type"] == f"{tool}_disabled"
+
+
+def test_an_answered_search_is_recorded_as_a_success(app_with_router):
+    app_module = app_with_router(FakeRouter(search_answer=(200, SEARCH_ANSWER)))
+    app_module.usage = UsageSpy()
+
+    with TestClient(app_module.app) as client:
+        _call_tool(client, "/mcp", "web_search", {"queries": ["天氣"]})
+
+    [row] = [r for r in app_module.usage.rows if r["tool_name"] == "web_search"]
+    assert row["success"] is True
+    assert row["error_type"] is None
