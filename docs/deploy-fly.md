@@ -105,6 +105,8 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-fly.ps1
 
 `--ha=false` 維持單機器（第一版無 volume）。
 
+**只能有一台機器。** Device 轉送站（`/device`，ADR 0005）把每個 VansPod 的連線放在這個程序的記憶體裡。Local Tool 呼叫如果到了第二台機器，就找不到學生的 Device。轉送站還在記憶體裡的時候，不要執行 `fly scale count` 超過 1。每次部署或重新啟動都會斷開所有 Device，VansPod 會自己重新連線。連線協定見 [device-relay-protocol.md](device-relay-protocol.md)。
+
 ### 自動（GitHub Actions）
 
 `git push origin main` → `.github/workflows/fly-deploy.yml` → `flyctl deploy`。
