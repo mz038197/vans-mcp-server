@@ -28,6 +28,15 @@ REFUSAL_SENTENCES: dict[str, str] = {
     ),
     "web_search_rate_limited": "搜尋太頻繁了，請等一分鐘後再試。",
     "web_search_unavailable": "網路搜尋目前無法使用，請稍後再試，或告訴老師。",
+    "web_fetch_disabled": (
+        "這個課堂還沒有開放「網路搜尋與讀取」，請向老師詢問是否可以開啟。"
+    ),
+    "web_fetch_unavailable": "網頁讀取目前無法使用，請稍後再試，或告訴老師。",
+    "invalid_urls": (
+        "urls 必須是 1 到 3 個以 http:// 或 https:// 開頭的公開網址，"
+        "每個網址最多 2048 個字元。"
+    ),
+    "invalid_query": "query 必須是 1 到 1000 個字元。",
     "image_generation_disabled": (
         "這個課堂還沒有勾選任何生圖模型，請向老師詢問是否可以開放生圖。"
     ),

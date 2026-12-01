@@ -36,9 +36,17 @@ def contract(name: str) -> dict:
 class FakeRouter:
     """Answers the Key Check and the student-facing calls of the router."""
 
-    def __init__(self, search_answer: tuple[int, dict]) -> None:
+    def __init__(
+        self,
+        search_answer: tuple[int, dict] | None = None,
+        fetch_answer: tuple[int, dict] | None = None,
+        fetch_raises: bool = False,
+    ) -> None:
         self.search_answer = search_answer
+        self.fetch_answer = fetch_answer
+        self.fetch_raises = fetch_raises
         self.searches: list[httpx.Request] = []
+        self.fetches: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.path == "/internal/key-check":
@@ -46,6 +54,12 @@ class FakeRouter:
         if request.url.path == "/v1/search":
             self.searches.append(request)
             status, body = self.search_answer
+            return httpx.Response(status, json=body)
+        if request.url.path == "/v1/fetch":
+            self.fetches.append(request)
+            if self.fetch_raises:
+                raise httpx.ConnectError("router down", request=request)
+            status, body = self.fetch_answer
             return httpx.Response(status, json=body)
         return httpx.Response(404, json={"detail": "not found"})
 
@@ -201,3 +215,134 @@ def test_web_search_refuses_more_than_three_queries_without_calling_the_router(
 
     assert out["error"] == "invalid_queries"
     assert router.searches == []
+
+
+FETCH_ANSWER = {
+    "results": [
+        {
+            "url": "https://weather.example/taipei",
+            "ok": True,
+            "text": "# 台北市天氣預報\n\n週六晴。",
+            "truncated": True,
+            "error": None,
+        },
+        {
+            "url": "https://broken.example/page",
+            "ok": False,
+            "text": None,
+            "truncated": False,
+            "error": "page could not be opened",
+        },
+    ]
+}
+FETCH_URLS = ["https://weather.example/taipei", "https://broken.example/page"]
+
+
+@pytest.mark.parametrize("entry", ["/mcp", "/mcp-oauth"])
+def test_web_fetch_answers_each_page_with_text_or_failure_and_the_cut_mark(
+    app_with_router, entry
+):
+    router = FakeRouter(fetch_answer=(200, FETCH_ANSWER))
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _call_tool(
+            client, entry, "web_fetch", {"urls": FETCH_URLS, "query": "週末天氣"}
+        )
+
+    assert out == FETCH_ANSWER
+    [fetch] = router.fetches
+    assert fetch.headers["authorization"] == f"Bearer {STUDENT_KEY}"
+    assert SERVICE_CREDENTIAL not in fetch.headers["authorization"]
+    assert json.loads(fetch.content) == {"urls": FETCH_URLS, "query": "週末天氣"}
+
+
+def test_web_fetch_disabled_tells_the_student_to_ask_the_teacher(app_with_router):
+    router = FakeRouter(
+        fetch_answer=(
+            403,
+            _openai_error(
+                "web_fetch_disabled", "此課堂未開放網路搜尋與讀取", "invalid_request_error"
+            ),
+        )
+    )
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _call_tool(client, "/mcp-oauth", "web_fetch", {"urls": FETCH_URLS})
+
+    assert out["error"] == "web_fetch_disabled"
+    assert "網路搜尋與讀取" in out["message"]
+    assert "老師" in out["message"]
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "words"),
+    [
+        (503, "web_fetch_unavailable", "網頁讀取目前無法使用"),
+        (400, "invalid_urls", "網址"),
+        (400, "invalid_query", "query"),
+        (401, "invalid_api_key", "金鑰"),
+    ],
+)
+def test_web_fetch_other_refusals_get_their_own_sentence(
+    app_with_router, status, code, words
+):
+    router = FakeRouter(fetch_answer=(status, _openai_error(code, "router wording", "x")))
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _call_tool(client, "/mcp", "web_fetch", {"urls": FETCH_URLS})
+
+    assert out["error"] == code
+    assert words in out["message"]
+    assert "router wording" not in out["message"]
+
+
+def test_web_fetch_provider_failure_without_a_code_says_try_later(app_with_router):
+    router = FakeRouter(
+        fetch_answer=(503, _openai_error(None, "upstream failed", "server_error"))
+    )
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _call_tool(client, "/mcp", "web_fetch", {"urls": FETCH_URLS})
+
+    assert out["error"] == "http_503"
+    assert "稍後再試" in out["message"]
+
+
+def test_web_fetch_unreachable_router_says_try_later(app_with_router):
+    router = FakeRouter(fetch_raises=True)
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _call_tool(client, "/mcp", "web_fetch", {"urls": FETCH_URLS})
+
+    assert out["error"] == "router_unreachable"
+    assert "稍後再試" in out["message"]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "code"),
+    [
+        ({"urls": []}, "invalid_urls"),
+        ({"urls": ["https://a.example"] * 4}, "invalid_urls"),
+        ({"urls": ["ftp://a.example/file"]}, "invalid_urls"),
+        ({"urls": ["https://a.example/" + "x" * 2048]}, "invalid_urls"),
+        ({"urls": ["https://a.example"], "query": " "}, "invalid_query"),
+        ({"urls": ["https://a.example"], "query": "x" * 1001}, "invalid_query"),
+    ],
+)
+def test_web_fetch_refuses_bad_arguments_without_calling_the_router(
+    app_with_router, arguments, code
+):
+    router = FakeRouter(fetch_answer=(200, FETCH_ANSWER))
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _call_tool(client, "/mcp", "web_fetch", arguments)
+
+    assert out["error"] == code
+    assert out["message"]
+    assert router.fetches == []

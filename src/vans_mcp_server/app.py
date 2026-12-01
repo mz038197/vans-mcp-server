@@ -90,6 +90,9 @@ mcp = FastMCP(
         "gmail_modify_labels or gmail_delete_label. "
         "web_search searches the web (1-3 queries) when the class has opened "
         "網路搜尋與讀取; a refusal carries a message to pass on to the student. "
+        "web_fetch reads the text of 1-3 web pages (optional query keeps the parts "
+        "that match) under the same switch; each page says ok, its text or error, "
+        "and truncated when it was cut. "
         "generate_image draws one image from a prompt with the class's image models "
         "and returns it as image content; with save_to_device=true the student's "
         "computer also saves it under images/ in the Project Folder after approval."
@@ -1997,6 +2000,51 @@ async def web_search(queries: list[str]) -> str:
         raise
     finally:
         _record("web_search", ok, timer.latency_ms, err)
+
+
+@mcp.tool(
+    name="web_fetch",
+    annotations={
+        "title": "Read web pages",
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": True,
+    },
+)
+async def web_fetch(urls: list[str], query: str | None = None) -> str:
+    """Read the text of one to three web pages, for example pages that web_search found.
+
+    Works only when the teacher has opened 網路搜尋與讀取 for the class. Each page
+    comes back as {"url", "ok", "text", "truncated", "error"}: the text when ok is
+    true, or the failure reason in error. truncated=true means the page was cut
+    and text is missing. A refusal of the whole call comes back as
+    {"error", "message"}; pass the message on to the student.
+
+    Args:
+        urls: One to three http:// or https:// addresses, each up to 2048 characters.
+        query: Optional. What you look for (up to 1000 characters); each page then
+            returns only the parts that match it best.
+    """
+    timer = timed_tool()
+    ok = False
+    err: str | None = None
+    out = ""
+    try:
+        with timer:
+            result = await web_tools.fetch(
+                router, api_key=_caller_api_key(), urls=urls, query=query
+            )
+            err = result.get("error")
+            out = web_tools.to_json(result)
+        ok = True
+        return out
+    except Exception as exc:
+        err = type(exc).__name__
+        _log_unexpected_failure(exc)
+        raise
+    finally:
+        _record("web_fetch", ok, timer.latency_ms, err)
 
 
 @mcp.tool(

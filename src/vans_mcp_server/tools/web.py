@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from vans_mcp_server.router_client import RouterClient, RouterRefusal
+from vans_mcp_server.router_client import (
+    REFUSAL_SENTENCES,
+    RouterClient,
+    RouterRefusal,
+)
 
 SEARCH_PATH = "/v1/search"
 MAX_QUERIES = 3
@@ -45,6 +49,61 @@ async def search(
                 "title": item.get("title"),
                 "link": item.get("url"),
                 "excerpt": item.get("text"),
+            }
+            for item in answer.get("results") or []
+            if isinstance(item, dict)
+        ]
+    }
+
+
+FETCH_PATH = "/v1/fetch"
+MAX_URLS = 3
+MAX_URL_CHARS = 2048
+INVALID_URLS_SENTENCE = REFUSAL_SENTENCES["invalid_urls"]
+INVALID_QUERY_SENTENCE = REFUSAL_SENTENCES["invalid_query"]
+
+
+def _urls_error(urls: list[str]) -> dict[str, str] | None:
+    invalid = {"error": "invalid_urls", "message": INVALID_URLS_SENTENCE}
+    if not 1 <= len(urls) <= MAX_URLS:
+        return invalid
+    for url in urls:
+        if len(url) > MAX_URL_CHARS:
+            return invalid
+        if not url.lower().startswith(("http://", "https://")):
+            return invalid
+    return None
+
+
+def _query_error(query: str | None) -> dict[str, str] | None:
+    if query is None:
+        return None
+    if not query.strip() or len(query) > MAX_QUERY_CHARS:
+        return {"error": "invalid_query", "message": INVALID_QUERY_SENTENCE}
+    return None
+
+
+async def fetch(
+    router: RouterClient, *, api_key: str, urls: list[str], query: str | None = None
+) -> dict[str, Any]:
+    """Return ``{"results": [...]}`` (one entry per page) or ``{"error", "message"}``."""
+    invalid = _urls_error(urls) or _query_error(query)
+    if invalid is not None:
+        return invalid
+    body: dict[str, Any] = {"urls": urls}
+    if query is not None:
+        body["query"] = query
+    answer = await router.post(FETCH_PATH, body, api_key=api_key)
+    if isinstance(answer, RouterRefusal):
+        return answer.payload()
+    return {
+        "results": [
+            {
+                "url": item.get("url"),
+                "ok": bool(item.get("ok")),
+                "text": item.get("text"),
+                "truncated": bool(item.get("truncated")),
+                "error": item.get("error"),
             }
             for item in answer.get("results") or []
             if isinstance(item, dict)
