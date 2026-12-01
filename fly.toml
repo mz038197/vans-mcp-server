@@ -10,12 +10,17 @@ primary_region = "sin"
   # Classroom Discord server id (right-click server → Copy Server ID with Developer Mode).
   # DISCORD_GUILD_ID = "123456789012345678"
 
+# ONE MACHINE ONLY. The Device relay (/device, ADR 0005) keeps every VansPod
+# connection in this process's memory. A Local Tool call that reaches a second
+# machine would not find the student's Device. Keep exactly one machine
+# (deploy with --ha=false; never `fly scale count` above 1) while the relay is
+# in memory. A deploy or restart drops every Device; each VansPod reconnects.
 [http_service]
   internal_port = 8080
   force_https = true
   auto_stop_machines = "off"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 1  # and at most 1: see the ONE MACHINE ONLY note above
   processes = ["app"]
 
   [[http_service.checks]]
