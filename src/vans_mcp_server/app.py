@@ -4,7 +4,7 @@ import base64
 import logging
 import os
 from html import escape
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 import httpx
 from fastmcp import FastMCP
@@ -39,9 +39,10 @@ from vans_mcp_server.tools import discord as discord_tools
 from vans_mcp_server.tools import gmail as gmail_tools
 from vans_mcp_server.tools import image as image_tools
 from vans_mcp_server.tools import knowledge
-from vans_mcp_server.tools.local import register_local_tools
 from vans_mcp_server.tools import tasks as tasks_tools
 from vans_mcp_server.tools import web as web_tools
+from vans_mcp_server.tools.answers import to_json
+from vans_mcp_server.tools.local import register_local_tools
 from vans_mcp_server.usage import UsageLogger, timed_tool
 
 logging.basicConfig(
@@ -1962,6 +1963,27 @@ def _caller_api_key() -> str:
     return token.token
 
 
+async def _run_web_tool(
+    tool_name: str, work: Callable[[str], Awaitable[dict[str, Any]]]
+) -> str:
+    """Run one web tool for the caller and record it; a router refusal is a failure."""
+    timer = timed_tool()
+    ok = False
+    err: str | None = None
+    try:
+        with timer:
+            result = await work(_caller_api_key())
+        err = result.get("error")
+        ok = err is None
+        return to_json(result)
+    except Exception as exc:
+        err = type(exc).__name__
+        _log_unexpected_failure(exc)
+        raise
+    finally:
+        _record(tool_name, ok, timer.latency_ms, err)
+
+
 @mcp.tool(
     name="web_search",
     annotations={
@@ -1981,25 +2003,10 @@ async def web_search(queries: list[str]) -> str:
     Args:
         queries: One to three search queries, each up to 1000 characters.
     """
-    timer = timed_tool()
-    ok = False
-    err: str | None = None
-    out = ""
-    try:
-        with timer:
-            result = await web_tools.search(
-                router, api_key=_caller_api_key(), queries=queries
-            )
-            err = result.get("error")
-            out = web_tools.to_json(result)
-        ok = True
-        return out
-    except Exception as exc:
-        err = type(exc).__name__
-        _log_unexpected_failure(exc)
-        raise
-    finally:
-        _record("web_search", ok, timer.latency_ms, err)
+    return await _run_web_tool(
+        "web_search",
+        lambda api_key: web_tools.search(router, api_key=api_key, queries=queries),
+    )
 
 
 @mcp.tool(
@@ -2026,25 +2033,12 @@ async def web_fetch(urls: list[str], query: str | None = None) -> str:
         query: Optional. What you look for (up to 1000 characters); each page then
             returns only the parts that match it best.
     """
-    timer = timed_tool()
-    ok = False
-    err: str | None = None
-    out = ""
-    try:
-        with timer:
-            result = await web_tools.fetch(
-                router, api_key=_caller_api_key(), urls=urls, query=query
-            )
-            err = result.get("error")
-            out = web_tools.to_json(result)
-        ok = True
-        return out
-    except Exception as exc:
-        err = type(exc).__name__
-        _log_unexpected_failure(exc)
-        raise
-    finally:
-        _record("web_fetch", ok, timer.latency_ms, err)
+    return await _run_web_tool(
+        "web_fetch",
+        lambda api_key: web_tools.fetch(
+            router, api_key=api_key, urls=urls, query=query
+        ),
+    )
 
 
 @mcp.tool(
@@ -2084,11 +2078,11 @@ async def generate_image(
             result = await image_tools.generate(
                 router, api_key=_caller_api_key(), prompt=prompt
             )
-        ok = True
         if isinstance(result, dict):
             err = result.get("error")
-            refusal = TextContent(type="text", text=image_tools.to_json(result))
+            refusal = TextContent(type="text", text=to_json(result))
             return ToolResult(content=[refusal])
+        ok = True
         content: list[TextContent | ImageContent] = [
             TextContent(type="text", text=f"已產生圖片（模型：{result.model}）。"),
             ImageContent(
@@ -2101,7 +2095,7 @@ async def generate_image(
             saved = await image_tools.save_to_device(
                 device_relay, owner_from_claims(_claims()), result, device=device
             )
-            content.append(TextContent(type="text", text=image_tools.to_json(saved)))
+            content.append(TextContent(type="text", text=to_json(saved)))
         return ToolResult(content=content)
     except Exception as exc:
         err = type(exc).__name__
