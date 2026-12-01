@@ -1,0 +1,123 @@
+"""Router client for the cloud tools (ADR 0005).
+
+The cloud tools call the router's student-facing calls with the caller's own
+Classroom API Key or Personal API Key, never with the service credential, so
+the teacher's switches and shelves apply. A refusal becomes one Traditional
+Chinese sentence that the agent can pass on to the student.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from vans_mcp_server.key_check import key_prefix
+
+DEFAULT_TIMEOUT_SECONDS = 60.0
+
+logger = logging.getLogger(__name__)
+
+# Router error code -> the sentence the agent passes on. Other cloud tools add
+# their own codes here.
+REFUSAL_SENTENCES: dict[str, str] = {
+    "web_search_disabled": (
+        "這個課堂還沒有開放「網路搜尋與讀取」，請向老師詢問是否可以開啟。"
+    ),
+    "web_search_rate_limited": "搜尋太頻繁了，請等一分鐘後再試。",
+    "web_search_unavailable": "網路搜尋目前無法使用，請稍後再試，或告訴老師。",
+}
+UNREACHABLE_SENTENCE = "目前連不上 AI 路由服務，請稍後再試。"
+INVALID_KEY_SENTENCE = "API 金鑰已失效，請重新連結或向老師確認金鑰。"
+UPSTREAM_SENTENCE = "外部服務暫時出了問題，請稍後再試。"
+
+
+@dataclass(frozen=True)
+class RouterRefusal:
+    """The router did not answer the call. ``message`` is for the student."""
+
+    code: str
+    message: str
+
+    def payload(self) -> dict[str, str]:
+        return {"error": self.code, "message": self.message}
+
+
+def refusal_sentence(status_code: int, code: str | None) -> str:
+    if code and code in REFUSAL_SENTENCES:
+        return REFUSAL_SENTENCES[code]
+    if status_code == 401:
+        return INVALID_KEY_SENTENCE
+    return UPSTREAM_SENTENCE
+
+
+class RouterClient:
+    def __init__(
+        self,
+        *,
+        vcr_url: str,
+        transport: httpx.AsyncBaseTransport | None = None,
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    ) -> None:
+        self.vcr_url = vcr_url.rstrip("/")
+        self.transport = transport
+        self.timeout_seconds = timeout_seconds
+
+    async def post(
+        self, path: str, body: dict[str, Any], *, api_key: str
+    ) -> dict[str, Any] | RouterRefusal:
+        """POST ``body`` to ``path`` as the key holder."""
+        try:
+            async with httpx.AsyncClient(
+                transport=self.transport, timeout=self.timeout_seconds
+            ) as http:
+                response = await http.post(
+                    self.vcr_url + path,
+                    json=body,
+                    headers={"Authorization": f"Bearer {api_key}"},
+                )
+        except httpx.HTTPError as exc:
+            logger.error(
+                "router %s unreachable (%s) for key %s",
+                path,
+                type(exc).__name__,
+                key_prefix(api_key),
+            )
+            return RouterRefusal(code="router_unreachable", message=UNREACHABLE_SENTENCE)
+        if response.status_code == 200:
+            try:
+                answer = response.json()
+            except ValueError:
+                answer = None
+            if isinstance(answer, dict):
+                return answer
+            logger.error("router %s sent an unreadable answer", path)
+            return RouterRefusal(code="router_unreadable", message=UPSTREAM_SENTENCE)
+        code = _error_code(response)
+        # The router reports its own failures; here a refusal is only a warning.
+        logger.warning(
+            "router %s refused (HTTP %s, %s) for key %s",
+            path,
+            response.status_code,
+            code,
+            key_prefix(api_key),
+        )
+        return RouterRefusal(
+            code=code or f"http_{response.status_code}",
+            message=refusal_sentence(response.status_code, code),
+        )
+
+
+def _error_code(response: httpx.Response) -> str | None:
+    """Read ``error.code`` from the router's OpenAI-compatible error shape."""
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    if isinstance(body, dict) and isinstance(body.get("error"), dict):
+        code = body["error"].get("code")
+        if isinstance(code, str) and code:
+            return code
+    return None

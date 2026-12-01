@@ -29,6 +29,7 @@ from vans_mcp_server.errors import ToolArgumentError
 from vans_mcp_server.oauth.discord_connect import DiscordConnectState
 from vans_mcp_server.oauth.google import GoogleOAuthService
 from vans_mcp_server.oauth.store import OAuthConnectionStore
+from vans_mcp_server.router_client import RouterClient
 from vans_mcp_server.signal_forwarder import start_signal_forwarding
 from vans_mcp_server.tools import calendar as calendar_tools
 from vans_mcp_server.tools import discord as discord_tools
@@ -36,6 +37,7 @@ from vans_mcp_server.tools import gmail as gmail_tools
 from vans_mcp_server.tools import knowledge
 from vans_mcp_server.tools.local import register_local_tools
 from vans_mcp_server.tools import tasks as tasks_tools
+from vans_mcp_server.tools import web as web_tools
 from vans_mcp_server.usage import UsageLogger, timed_tool
 
 logging.basicConfig(
@@ -51,6 +53,8 @@ auth = VcrApiKeyVerifier.from_env()
 google_oauth = GoogleOAuthService.from_env()
 oauth_store = OAuthConnectionStore.from_env(oauth=google_oauth)
 discord_connect = DiscordConnectState.from_env()
+# Cloud tools call the router with the caller's own key (ADR 0005).
+router = RouterClient(vcr_url=auth.key_check.vcr_url)
 
 
 def _public_url() -> str:
@@ -79,7 +83,9 @@ mcp = FastMCP(
         "gmail_trash_message takes message_ids (1-25) with confirm=true. "
         "gmail_delete_label takes one User Label name with confirm=true. "
         "User Labels are Gmail display names; System Labels cannot be changed via "
-        "gmail_modify_labels or gmail_delete_label."
+        "gmail_modify_labels or gmail_delete_label. "
+        "web_search searches the web (1-3 queries) when the class has opened "
+        "網路搜尋與讀取; a refusal carries a message to pass on to the student."
     ),
 )
 
@@ -1936,6 +1942,54 @@ def discord_send_message(
         raise
     finally:
         _record("discord_send_message", ok, timer.latency_ms, err)
+
+
+def _caller_api_key() -> str:
+    """The bearer key the caller sent; the cloud tools pass it on to the router."""
+    token = get_access_token()
+    if token is None or not token.token:
+        raise RuntimeError("authenticated api key missing")
+    return token.token
+
+
+@mcp.tool(
+    name="web_search",
+    annotations={
+        "title": "Search the web",
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": True,
+    },
+)
+async def web_search(queries: list[str]) -> str:
+    """Search the web and get titles, links, and short excerpts.
+
+    Works only when the teacher has opened 網路搜尋與讀取 for the class. A refusal
+    comes back as {"error", "message"}; pass the message on to the student.
+
+    Args:
+        queries: One to three search queries, each up to 1000 characters.
+    """
+    timer = timed_tool()
+    ok = False
+    err: str | None = None
+    out = ""
+    try:
+        with timer:
+            result = await web_tools.search(
+                router, api_key=_caller_api_key(), queries=queries
+            )
+            err = result.get("error")
+            out = web_tools.to_json(result)
+        ok = True
+        return out
+    except Exception as exc:
+        err = type(exc).__name__
+        _log_unexpected_failure(exc)
+        raise
+    finally:
+        _record("web_search", ok, timer.latency_ms, err)
 
 
 async def mcp_oauth_metadata(_request: Request) -> JSONResponse:
