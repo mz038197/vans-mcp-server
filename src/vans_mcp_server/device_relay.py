@@ -45,6 +45,10 @@ DEVICE_REQUIRED_MESSAGE = "你有好幾台電腦連著，請用 device 指定其
 UNKNOWN_DEVICE_MESSAGE = "找不到名為「{name}」的電腦。目前連著的電腦：{names}。"
 DISCONNECTED_MESSAGE = "電腦「{name}」在工具執行途中斷線了，不知道有沒有做完，請先確認再重試。"
 TIMEOUT_MESSAGE = "電腦「{name}」在 {seconds:g} 秒內沒有回應，工具沒有完成。"
+# What a send or close on a connection that is already gone raises: Starlette
+# raises RuntimeError or WebSocketDisconnect, the server's transport an OSError.
+_CLOSED_SOCKET_ERRORS = (WebSocketDisconnect, RuntimeError, OSError)
+
 BAD_HELLO_MESSAGE = "連線的第一則訊息必須是 hello，並帶 api_key 與 device（電腦名稱）。"
 
 
@@ -183,8 +187,13 @@ class DeviceRelay:
     async def _send_quietly(self, device: _Device, message: dict) -> None:
         try:
             await device.websocket.send_json(message)
-        except Exception:
-            pass
+        except _CLOSED_SOCKET_ERRORS as exc:
+            logger.warning(
+                "could not send %s to device %r (%s)",
+                message.get("type"),
+                device.name,
+                type(exc).__name__,
+            )
 
     # --- the /device WebSocket entry ----------------------------------------
 
@@ -261,8 +270,12 @@ class DeviceRelay:
             self._fail_pending(stale)
             try:
                 await stale.websocket.close(code=CLOSE_REPLACED)
-            except Exception:
-                pass
+            except _CLOSED_SOCKET_ERRORS as exc:
+                logger.warning(
+                    "could not close the replaced connection of device %r (%s)",
+                    stale.name,
+                    type(exc).__name__,
+                )
 
     def _unregister(self, device: _Device) -> None:
         devices = self._devices.get(device.owner, {})
