@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 
 from vans_mcp_server.key_check import key_prefix
+from vans_mcp_server.tools.answers import refusal
 
 DEFAULT_TIMEOUT_SECONDS = 60.0
 
@@ -57,7 +58,7 @@ class RouterRefusal:
     message: str
 
     def payload(self) -> dict[str, str]:
-        return {"error": self.code, "message": self.message}
+        return refusal(self.code, self.message)
 
 
 def refusal_sentence(status_code: int, code: str | None) -> str:
@@ -89,6 +90,24 @@ class RouterClient:
     async def get(self, path: str, *, api_key: str) -> dict[str, Any] | RouterRefusal:
         """GET ``path`` as the key holder."""
         return await self._send("GET", path, None, api_key=api_key)
+
+    async def download(self, url: str) -> bytes | None:
+        """GET a file the router pointed to (an image URL); None when it fails.
+
+        It sends no key: the address is not the router's.
+        """
+        try:
+            async with httpx.AsyncClient(
+                transport=self.transport, timeout=self.timeout_seconds
+            ) as http:
+                response = await http.get(url)
+        except httpx.HTTPError as exc:
+            logger.error("download failed (%s)", type(exc).__name__)
+            return None
+        if response.status_code == 200 and response.content:
+            return response.content
+        logger.error("download answered HTTP %s", response.status_code)
+        return None
 
     async def _send(
         self, method: str, path: str, body: dict[str, Any] | None, *, api_key: str
