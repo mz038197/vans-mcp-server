@@ -8,16 +8,19 @@ import json
 import httpx
 import pytest
 from starlette.testclient import TestClient
-from test_cloud_tools import (  # noqa: F401  (app_with_router is a fixture)
+import test_cloud_tools
+from test_cloud_tools import (
     ACCEPT,
     INITIALIZE,
     SERVICE_CREDENTIAL,
     STUDENT_KEY,
     _openai_error,
     _rpc_result,
-    app_with_router,
     contract,
 )
+
+# Reuse the cloud tools fixture: the app with the Key Check and router mocked.
+app_with_router = test_cloud_tools.app_with_router
 
 PICKED_MODEL = "openrouter@black-forest-labs/flux.2-pro"
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
@@ -118,3 +121,73 @@ def test_generate_image_returns_the_image_as_mcp_image_content(app_with_router, 
         "model": PICKED_MODEL,
         "prompt": "一張藍色機器人的海報",
     }
+
+
+@pytest.mark.parametrize(
+    "models",
+    [
+        (403, _openai_error("image_generation_disabled", "此課堂未開放生圖", "invalid_request_error")),
+        # A Personal API Key whose template shelf is empty gets an empty list.
+        (200, _model_list()),
+    ],
+)
+def test_no_image_model_checked_tells_the_student_to_ask_the_teacher(
+    app_with_router, models
+):
+    router = FakeImageRouter(models=models)
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _refusal(_call(client, "/mcp-oauth", {"prompt": "貓"}))
+
+    assert out["error"] == "image_generation_disabled"
+    assert "生圖" in out["message"]
+    assert "老師" in out["message"]
+    assert router.images == []
+
+
+def test_a_failed_drawing_becomes_a_sentence_not_a_bare_code(app_with_router):
+    router = FakeImageRouter(
+        image=(502, _openai_error("upstream_error", "provider exploded", "server_error"))
+    )
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _refusal(_call(client, "/mcp", {"prompt": "貓"}))
+
+    assert out["error"] == "upstream_error"
+    assert "稍後再試" in out["message"]
+    assert "provider exploded" not in out["message"]
+
+
+def test_blank_prompt_is_refused_without_calling_the_router(app_with_router):
+    router = FakeImageRouter()
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _refusal(_call(client, "/mcp", {"prompt": "   "}))
+
+    assert out["error"] == "invalid_prompt"
+    assert router.model_reads == [] and router.images == []
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"url": "data:image/jpeg;base64," + base64.b64encode(JPEG_BYTES).decode()},
+        {"url": "https://cdn.images.test/cat.jpg"},
+    ],
+)
+def test_an_image_sent_as_a_url_still_comes_back_as_image_content(app_with_router, item):
+    router = FakeImageRouter(
+        image=(200, {"data": [item]}),
+        files={"https://cdn.images.test/cat.jpg": JPEG_BYTES},
+    )
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        result = _call(client, "/mcp", {"prompt": "貓"})
+
+    [image] = [b for b in result["content"] if b["type"] == "image"]
+    assert image["mimeType"] == "image/jpeg"
+    assert base64.b64decode(image["data"]) == JPEG_BYTES
