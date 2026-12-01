@@ -40,6 +40,9 @@ REFUSAL_SENTENCES: dict[str, str] = {
     "image_generation_disabled": (
         "這個課堂還沒有勾選任何生圖模型，請向老師詢問是否可以開放生圖。"
     ),
+    "image_generation_not_supported": (
+        "這個課堂選的模型無法產生圖片，請告訴老師換一個生圖模型。"
+    ),
 }
 UNREACHABLE_SENTENCE = "目前連不上 AI 路由服務，請稍後再試。"
 INVALID_KEY_SENTENCE = "API 金鑰已失效，請重新連結或向老師確認金鑰。"

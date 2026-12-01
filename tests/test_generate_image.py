@@ -160,6 +160,28 @@ def test_a_failed_drawing_becomes_a_sentence_not_a_bare_code(app_with_router):
     assert "provider exploded" not in out["message"]
 
 
+def test_a_model_that_cannot_draw_tells_the_student_to_ask_the_teacher(app_with_router):
+    router = FakeImageRouter(
+        image=(
+            400,
+            _openai_error(
+                "image_generation_not_supported",
+                "此 provider 不支援生圖",
+                "invalid_request_error",
+            ),
+        )
+    )
+    app_module = app_with_router(router)
+
+    with TestClient(app_module.app) as client:
+        out = _refusal(_call(client, "/mcp", {"prompt": "貓"}))
+
+    assert out["error"] == "image_generation_not_supported"
+    assert "無法產生圖片" in out["message"]
+    assert "老師" in out["message"]
+    assert "稍後再試" not in out["message"]
+
+
 def test_blank_prompt_is_refused_without_calling_the_router(app_with_router):
     router = FakeImageRouter()
     app_module = app_with_router(router)
