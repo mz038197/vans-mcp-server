@@ -12,7 +12,8 @@ from googleapiclient.errors import HttpError
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
-from starlette.routing import Mount, Route
+from starlette.routing import Mount, Route, WebSocketRoute
+from starlette.websockets import WebSocket
 
 from vans_mcp_server.auth import (
     OAUTH_ENTRY_PATH,
@@ -23,6 +24,7 @@ from vans_mcp_server.auth import (
     protected_resource_metadata_path,
 )
 from vans_mcp_server.database import warn_if_router_database_url
+from vans_mcp_server.device_relay import DeviceRelay, owner_from_claims
 from vans_mcp_server.errors import ToolArgumentError
 from vans_mcp_server.oauth.discord_connect import DiscordConnectState
 from vans_mcp_server.oauth.google import GoogleOAuthService
@@ -32,6 +34,7 @@ from vans_mcp_server.tools import calendar as calendar_tools
 from vans_mcp_server.tools import discord as discord_tools
 from vans_mcp_server.tools import gmail as gmail_tools
 from vans_mcp_server.tools import knowledge
+from vans_mcp_server.tools.local import register_local_tools
 from vans_mcp_server.tools import tasks as tasks_tools
 from vans_mcp_server.usage import UsageLogger, timed_tool
 
@@ -2208,6 +2211,21 @@ async def connect_discord_submit(request: Request) -> HTMLResponse:
     )
 
 
+# Local Tools go to the caller's own Device; the relay is in memory, so one machine (ADR 0005).
+device_relay = DeviceRelay()
+register_local_tools(
+    mcp,
+    device_relay,
+    owner=lambda: owner_from_claims(_claims()),
+    record=_record,
+)
+
+
+async def device_entry(websocket: WebSocket) -> None:
+    """VansPod connects here as a Device (docs/device-relay-protocol.md)."""
+    await device_relay.serve(websocket, auth.authenticate)
+
+
 # Mount prefix /mcp is the public path; http_app path="/" avoids double-prefixing.
 mcp_app = mcp.http_app(path="/")
 for mw in reversed(api_key_http_middleware(auth)):
@@ -2217,6 +2235,7 @@ for mw in reversed(api_key_http_middleware(auth)):
 app = Starlette(
     routes=[
         Route("/health", health, methods=["GET"]),
+        WebSocketRoute("/device", device_entry),
         Route("/connect/google/start", connect_google_start, methods=["GET"]),
         Route("/connect/google/callback", connect_google_callback, methods=["GET"]),
         Route("/connect/discord/start", connect_discord_start, methods=["GET"]),

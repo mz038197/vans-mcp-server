@@ -45,6 +45,7 @@ def _access_token(
     kind: str,
     class_id: int | None,
     auth_mode: str,
+    class_session_id: int | None = None,
 ) -> AccessToken:
     """The one place the claims the tools read are built."""
     return AccessToken(
@@ -56,6 +57,8 @@ def _access_token(
             "user_id": user_id,
             "kind": kind,
             "class_id": class_id,
+            # The Device relay matches on (kind, user_id, class_session_id) (ADR 0005).
+            "class_session_id": class_session_id,
             "auth_mode": auth_mode,
         },
     )
@@ -119,6 +122,7 @@ class VcrApiKeyVerifier(TokenVerifier):
             user_id=answer.user_id,
             kind=answer.kind,
             class_id=answer.class_id,
+            class_session_id=answer.class_session_id,
             auth_mode="key_check",
         )
 
