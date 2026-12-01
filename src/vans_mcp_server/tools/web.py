@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from vans_mcp_server.router_client import RouterClient, RouterRefusal
+from vans_mcp_server.router_client import (
+    REFUSAL_SENTENCES,
+    RouterClient,
+    RouterRefusal,
+)
 
 SEARCH_PATH = "/v1/search"
 MAX_QUERIES = 3
@@ -55,11 +59,8 @@ async def search(
 FETCH_PATH = "/v1/fetch"
 MAX_URLS = 3
 MAX_URL_CHARS = 2048
-INVALID_URLS_SENTENCE = (
-    f"urls 必須是 1 到 {MAX_URLS} 個以 http:// 或 https:// 開頭的網址，"
-    f"每個網址最多 {MAX_URL_CHARS} 個字元。"
-)
-INVALID_QUERY_SENTENCE = f"query 必須是 1 到 {MAX_QUERY_CHARS} 個字元。"
+INVALID_URLS_SENTENCE = REFUSAL_SENTENCES["invalid_urls"]
+INVALID_QUERY_SENTENCE = REFUSAL_SENTENCES["invalid_query"]
 
 
 def _urls_error(urls: list[str]) -> dict[str, str] | None:
