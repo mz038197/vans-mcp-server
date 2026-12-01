@@ -1,13 +1,15 @@
 # The Device relay lives in this service, which therefore runs on one machine
 
-Status: proposed on 2026-12-01. Design settled with the owner on 2026-12-01. Not implemented.
+Status: implemented on 2026-12-01. Proposed and settled with the owner on 2026-12-01. The wire protocol is in docs/device-relay-protocol.md.
 
 MiTAC Agent Builder calls this service's MCP tools from the cloud, and it cannot reach a student's computer. A student's VansPod opens a WebSocket to this service when the student turns on Local Tool Access (VansPod ADR 0013), and this service forwards each Local Tool call to that student's Device. The relay lives here because the tool call already arrives here. A Device connection lives in one process's memory, so a call that reaches a second machine would not find it. This service therefore runs on exactly one Fly machine, and a class of a few dozen students fits on it.
 
 ## Decision
 
-- **Matching.** Both sides carry the student's Classroom API Key. This service asks the Key Check for each key. It matches a call to Devices by the student and Class Session ids from that answer, not by the key string, and it never matches across Class Sessions.
+- **Match by Owner.** Both sides carry the student's Classroom API Key. This service asks the Key Check for each key. It matches a call to Devices by the student and Class Session ids from that answer, not by the key string, and it never matches across Class Sessions.
 - **Several Devices.** One student may connect several Devices at once. Each Device is named by its computer name. `local_status` lists them. The other Local Tools take a `device` argument, which may be omitted when exactly one Device is connected.
+- **Same name, same Owner.** A new connection with the same Owner and the same computer name replaces the older connection. The server closes the older connection with code 4409, and its calls in flight fail with `device_disconnected`. A stale connection of a computer that reconnects goes away at once. The cost: two computers with the same name and the same Owner replace each other. The student must give one of them another name.
+- **Call timeout.** The relay waits 300 seconds for the Device to reply. Then it answers `device_timeout` and sends `cancel` to the Device. The 300 seconds include a Local Tool Approval that waits on screen and a `bash` run of up to 60 seconds. Agent Builder also has a limit for how long it waits for a tool call. That limit is not measured yet. When it is measured, set this timeout again so that the relay answers before Agent Builder gives up.
 - **No Device found.** The tool answers in Traditional Chinese that the agent can pass on: open VansPod, turn on Local Tool Access, and sign in to Agent Builder with the same nickname as VansPod.
 - **Cloud tools.** `web_search`, `web_fetch`, and `generate_image` call the router with the caller's Classroom API Key, so the teacher's switch and image shelf apply. They need no Device. All tools are offered on both `/mcp` and `/mcp-oauth`. A router refusal becomes a sentence the agent can pass on, for example that this class has not opened 網路搜尋與讀取.
 - **Images.** `generate_image` always returns the image. With `save_to_device`, it also saves the image into the Device's Project Folder under `images/`, after a Local Tool Approval.
