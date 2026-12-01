@@ -1,18 +1,22 @@
 from __future__ import annotations
 
+import base64
 import logging
 import os
 from html import escape
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 import httpx
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_access_token
+from fastmcp.tools.tool import ToolResult
 from googleapiclient.errors import HttpError
+from mcp.types import ImageContent, TextContent
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
-from starlette.routing import Mount, Route
+from starlette.routing import Mount, Route, WebSocketRoute
+from starlette.websockets import WebSocket
 
 from vans_mcp_server.auth import (
     OAUTH_ENTRY_PATH,
@@ -23,16 +27,22 @@ from vans_mcp_server.auth import (
     protected_resource_metadata_path,
 )
 from vans_mcp_server.database import warn_if_router_database_url
+from vans_mcp_server.device_relay import DeviceRelay, owner_from_claims
 from vans_mcp_server.errors import ToolArgumentError
 from vans_mcp_server.oauth.discord_connect import DiscordConnectState
 from vans_mcp_server.oauth.google import GoogleOAuthService
 from vans_mcp_server.oauth.store import OAuthConnectionStore
+from vans_mcp_server.router_client import RouterClient
 from vans_mcp_server.signal_forwarder import start_signal_forwarding
 from vans_mcp_server.tools import calendar as calendar_tools
 from vans_mcp_server.tools import discord as discord_tools
 from vans_mcp_server.tools import gmail as gmail_tools
+from vans_mcp_server.tools import image as image_tools
 from vans_mcp_server.tools import knowledge
 from vans_mcp_server.tools import tasks as tasks_tools
+from vans_mcp_server.tools import web as web_tools
+from vans_mcp_server.tools.answers import to_json
+from vans_mcp_server.tools.local import register_local_tools
 from vans_mcp_server.usage import UsageLogger, timed_tool
 
 logging.basicConfig(
@@ -48,6 +58,8 @@ auth = VcrApiKeyVerifier.from_env()
 google_oauth = GoogleOAuthService.from_env()
 oauth_store = OAuthConnectionStore.from_env(oauth=google_oauth)
 discord_connect = DiscordConnectState.from_env()
+# Cloud tools call the router with the caller's own key (ADR 0005).
+router = RouterClient(vcr_url=auth.key_check.vcr_url)
 
 
 def _public_url() -> str:
@@ -76,7 +88,15 @@ mcp = FastMCP(
         "gmail_trash_message takes message_ids (1-25) with confirm=true. "
         "gmail_delete_label takes one User Label name with confirm=true. "
         "User Labels are Gmail display names; System Labels cannot be changed via "
-        "gmail_modify_labels or gmail_delete_label."
+        "gmail_modify_labels or gmail_delete_label. "
+        "web_search searches the web (1-3 queries) when the class has opened "
+        "網路搜尋與讀取; a refusal carries a message to pass on to the student. "
+        "web_fetch reads the text of 1-3 web pages (optional query keeps the parts "
+        "that match) under the same switch; each page says ok, its text or error, "
+        "and truncated when it was cut. "
+        "generate_image draws one image from a prompt with the class's image models "
+        "and returns it as image content; with save_to_device=true the student's "
+        "computer also saves it under images/ in the Project Folder after approval."
     ),
 )
 
@@ -1935,6 +1955,156 @@ def discord_send_message(
         _record("discord_send_message", ok, timer.latency_ms, err)
 
 
+def _caller_api_key() -> str:
+    """The bearer key the caller sent; the cloud tools pass it on to the router."""
+    token = get_access_token()
+    if token is None or not token.token:
+        raise RuntimeError("authenticated api key missing")
+    return token.token
+
+
+async def _run_web_tool(
+    tool_name: str, work: Callable[[str], Awaitable[dict[str, Any]]]
+) -> str:
+    """Run one web tool for the caller and record it; a router refusal is a failure."""
+    timer = timed_tool()
+    ok = False
+    err: str | None = None
+    try:
+        with timer:
+            result = await work(_caller_api_key())
+        err = result.get("error")
+        ok = err is None
+        return to_json(result)
+    except Exception as exc:
+        err = type(exc).__name__
+        _log_unexpected_failure(exc)
+        raise
+    finally:
+        _record(tool_name, ok, timer.latency_ms, err)
+
+
+@mcp.tool(
+    name="web_search",
+    annotations={
+        "title": "Search the web",
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": True,
+    },
+)
+async def web_search(queries: list[str]) -> str:
+    """Search the web and get titles, links, and short excerpts.
+
+    Works only when the teacher has opened 網路搜尋與讀取 for the class. A refusal
+    comes back as {"error", "message"}; pass the message on to the student.
+
+    Args:
+        queries: One to three search queries, each up to 1000 characters.
+    """
+    return await _run_web_tool(
+        "web_search",
+        lambda api_key: web_tools.search(router, api_key=api_key, queries=queries),
+    )
+
+
+@mcp.tool(
+    name="web_fetch",
+    annotations={
+        "title": "Read web pages",
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": True,
+    },
+)
+async def web_fetch(urls: list[str], query: str | None = None) -> str:
+    """Read the text of one to three web pages, for example pages that web_search found.
+
+    Works only when the teacher has opened 網路搜尋與讀取 for the class. Each page
+    comes back as {"url", "ok", "text", "truncated", "error"}: the text when ok is
+    true, or the failure reason in error. truncated=true means the page was cut
+    and text is missing. A refusal of the whole call comes back as
+    {"error", "message"}; pass the message on to the student.
+
+    Args:
+        urls: One to three http:// or https:// addresses, each up to 2048 characters.
+        query: Optional. What you look for (up to 1000 characters); each page then
+            returns only the parts that match it best.
+    """
+    return await _run_web_tool(
+        "web_fetch",
+        lambda api_key: web_tools.fetch(
+            router, api_key=api_key, urls=urls, query=query
+        ),
+    )
+
+
+@mcp.tool(
+    name="generate_image",
+    annotations={
+        "title": "Generate an image (optionally save it on the student's computer)",
+        "readOnlyHint": False,
+        "destructiveHint": False,
+        "idempotentHint": False,
+        "openWorldHint": True,
+    },
+)
+async def generate_image(
+    prompt: str, save_to_device: bool = False, device: str | None = None
+) -> ToolResult:
+    """Generate one image from a text description and return the image.
+
+    Uses the Image Generation Models that the teacher checked for the class.
+    A refusal comes back as {"error", "message"}; pass the message on to the student.
+
+    With save_to_device=true, the image is also sent to the student's computer
+    (VansPod), which saves it under images/ in the Project Folder after the student
+    approves. The answer then has a JSON text block: {"saved": true, "device",
+    "path"} or {"saved": false, "error", "message"}. The image is returned either way.
+
+    Args:
+        prompt: What the image should show, up to 4000 characters.
+        save_to_device: Also save the image on the student's computer.
+        device: The computer name from local_status. Used only with save_to_device;
+            may be omitted when exactly one computer is connected.
+    """
+    timer = timed_tool()
+    ok = False
+    err: str | None = None
+    try:
+        with timer:
+            result = await image_tools.generate(
+                router, api_key=_caller_api_key(), prompt=prompt
+            )
+        if isinstance(result, dict):
+            err = result.get("error")
+            refusal = TextContent(type="text", text=to_json(result))
+            return ToolResult(content=[refusal])
+        ok = True
+        content: list[TextContent | ImageContent] = [
+            TextContent(type="text", text=f"已產生圖片（模型：{result.model}）。"),
+            ImageContent(
+                type="image",
+                data=base64.b64encode(result.data).decode("ascii"),
+                mimeType=result.mime_type,
+            ),
+        ]
+        if save_to_device:
+            saved = await image_tools.save_to_device(
+                device_relay, owner_from_claims(_claims()), result, device=device
+            )
+            content.append(TextContent(type="text", text=to_json(saved)))
+        return ToolResult(content=content)
+    except Exception as exc:
+        err = type(exc).__name__
+        _log_unexpected_failure(exc)
+        raise
+    finally:
+        _record("generate_image", ok, timer.latency_ms, err)
+
+
 async def mcp_oauth_metadata(_request: Request) -> JSONResponse:
     """RFC 9728 metadata for /mcp-oauth only; /mcp advertises nothing (ADR 0004)."""
     return JSONResponse(
@@ -2208,6 +2378,21 @@ async def connect_discord_submit(request: Request) -> HTMLResponse:
     )
 
 
+# Local Tools go to the caller's own Device; the relay is in memory, so one machine (ADR 0005).
+device_relay = DeviceRelay()
+register_local_tools(
+    mcp,
+    device_relay,
+    owner=lambda: owner_from_claims(_claims()),
+    record=_record,
+)
+
+
+async def device_entry(websocket: WebSocket) -> None:
+    """VansPod connects here as a Device (docs/device-relay-protocol.md)."""
+    await device_relay.serve(websocket, auth.authenticate)
+
+
 # Mount prefix /mcp is the public path; http_app path="/" avoids double-prefixing.
 mcp_app = mcp.http_app(path="/")
 for mw in reversed(api_key_http_middleware(auth)):
@@ -2217,6 +2402,7 @@ for mw in reversed(api_key_http_middleware(auth)):
 app = Starlette(
     routes=[
         Route("/health", health, methods=["GET"]),
+        WebSocketRoute("/device", device_entry),
         Route("/connect/google/start", connect_google_start, methods=["GET"]),
         Route("/connect/google/callback", connect_google_callback, methods=["GET"]),
         Route("/connect/discord/start", connect_discord_start, methods=["GET"]),
