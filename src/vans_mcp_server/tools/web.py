@@ -1,0 +1,52 @@
+"""Web Search cloud tool: the router's ``POST /v1/search`` for the key holder."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from vans_mcp_server.router_client import RouterClient, RouterRefusal
+
+SEARCH_PATH = "/v1/search"
+MAX_QUERIES = 3
+MAX_QUERY_CHARS = 1000
+INVALID_QUERIES_SENTENCE = (
+    f"queries 必須是 1 到 {MAX_QUERIES} 個查詢，每個查詢 1 到 {MAX_QUERY_CHARS} 個字元。"
+)
+
+
+def to_json(payload: dict[str, Any]) -> str:
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def _queries_error(queries: list[str]) -> dict[str, str] | None:
+    if not 1 <= len(queries) <= MAX_QUERIES:
+        return {"error": "invalid_queries", "message": INVALID_QUERIES_SENTENCE}
+    for query in queries:
+        if not query.strip() or len(query) > MAX_QUERY_CHARS:
+            return {"error": "invalid_queries", "message": INVALID_QUERIES_SENTENCE}
+    return None
+
+
+async def search(
+    router: RouterClient, *, api_key: str, queries: list[str]
+) -> dict[str, Any]:
+    """Return ``{"results": [...]}`` or ``{"error", "message"}``."""
+    invalid = _queries_error(queries)
+    if invalid is not None:
+        return invalid
+    answer = await router.post(SEARCH_PATH, {"queries": queries}, api_key=api_key)
+    if isinstance(answer, RouterRefusal):
+        return answer.payload()
+    return {
+        "results": [
+            {
+                "query": item.get("query"),
+                "title": item.get("title"),
+                "link": item.get("url"),
+                "excerpt": item.get("text"),
+            }
+            for item in answer.get("results") or []
+            if isinstance(item, dict)
+        ]
+    }
