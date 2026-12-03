@@ -20,15 +20,11 @@ from starlette.testclient import TestClient
 
 from vans_mcp_server.errors import ToolArgumentError
 from vans_mcp_server.oauth.crypto import TokenEncryptor
-from vans_mcp_server.oauth.google import (
-    GMAIL_COMPOSE_SCOPE,
-    GMAIL_MODIFY_SCOPE,
-    GMAIL_READONLY_SCOPE,
-)
+from vans_mcp_server.oauth.google import GMAIL_SEND_SCOPE
 from vans_mcp_server.oauth.store import StoredDiscordBotConnection
 
 MCP_SOURCE = "vans-mcp-server"
-FULL_GMAIL = f"{GMAIL_READONLY_SCOPE} {GMAIL_COMPOSE_SCOPE} {GMAIL_MODIFY_SCOPE}"
+GMAIL_SEND = GMAIL_SEND_SCOPE
 
 
 class _RecordingSignals(ThreadingHTTPServer):
@@ -158,7 +154,7 @@ def _bypass_auth(app_module, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(app_module, "_user_id", lambda: 1)
 
 
-def _google_ready(app_module, *, scopes: str = FULL_GMAIL) -> MagicMock:
+def _google_ready(app_module, *, scopes: str = GMAIL_SEND) -> MagicMock:
     store = MagicMock()
     store.is_connected.return_value = True
     store.get_granted_scopes.return_value = scopes
@@ -546,32 +542,26 @@ def test_gmail_missing_scopes_posts_no_signal(signals, monkeypatch):
     app_module, receiver = signals
     _bypass_auth(app_module, monkeypatch)
     _google_ready(app_module, scopes="https://www.googleapis.com/auth/calendar")
-    out = app_module.gmail_search_messages("in:inbox")
+    out = app_module.gmail_send_email("a@example.com", "hi", "body", confirm=True)
     payload = json.loads(out)
     assert payload["error"] == "missing_scopes"
     _assert_no_signal(receiver)
 
 
-def test_gmail_batch_inner_5xx_stays_in_result_with_no_signal(signals, monkeypatch):
+def test_google_5xx_on_gmail_send_posts_a_signal(signals, monkeypatch):
     app_module, receiver = signals
     _bypass_auth(app_module, monkeypatch)
     _google_ready(app_module)
     fake_service = MagicMock()
-
-    def trash_side_effect(*, userId, id):
-        mock = MagicMock()
-        mock.execute.side_effect = _http_error(503)
-        return mock
-
-    fake_service.users.return_value.messages.return_value.trash.side_effect = (
-        trash_side_effect
+    fake_service.users.return_value.messages.return_value.send.return_value.execute.side_effect = (
+        _http_error(503)
     )
     with patch("vans_mcp_server.tools.gmail._gmail_service", return_value=fake_service):
-        out = app_module.gmail_trash_message(["m1"], confirm=True)
-    payload = json.loads(out)
-    assert payload["failed"][0]["id"] == "m1"
-    assert payload["trashed"] is False
-    _assert_no_signal(receiver)
+        with pytest.raises(HttpError):
+            app_module.gmail_send_email("a@example.com", "hi", "body", confirm=True)
+    _wait_until(lambda: len(receiver.posts) >= 1)
+    assert len(receiver.posts) == 1
+    _assert_signal_body(receiver.posts[0]["body"])
 
 
 def _key_check_answering(app_module, status: int, body: dict) -> None:
