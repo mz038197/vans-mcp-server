@@ -791,33 +791,18 @@ def gmail_send_email(
     try:
         with timer:
             user_id = _require_user_id()
-            if not confirm:
-                out = gmail_tools.to_json(
-                    gmail_tools.confirmation_required_payload(to=to, subject=subject)
-                )
-                err = "confirmation_required"
-            else:
-                error_payload, conn = gmail_tools.ensure_gmail_ready(
-                    user_id=user_id,
-                    store=oauth_store,
-                    oauth=google_oauth,
-                    public_url=_public_url(),
-                )
-                if error_payload is not None:
-                    out = gmail_tools.to_json(error_payload)
-                    err = error_payload.get("error")
-                else:
-                    assert oauth_store is not None and google_oauth is not None and conn
-                    result = gmail_tools.send_email(
-                        user_id=user_id,
-                        store=oauth_store,
-                        oauth=google_oauth,
-                        to=to,
-                        subject=subject,
-                        body=body,
-                        confirm=True,
-                    )
-                    out = gmail_tools.to_json(result)
+            result = gmail_tools.send_email(
+                user_id=user_id,
+                store=oauth_store,
+                oauth=google_oauth,
+                public_url=_public_url(),
+                to=to,
+                subject=subject,
+                body=body,
+                confirm=confirm,
+            )
+            err = result.get("error")
+            out = gmail_tools.to_json(result)
         ok = True
         return out
     except (LookupError, PermissionError) as exc:

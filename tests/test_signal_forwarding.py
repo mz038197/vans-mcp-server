@@ -24,7 +24,7 @@ from vans_mcp_server.oauth.google import GMAIL_SEND_SCOPE
 from vans_mcp_server.oauth.store import StoredDiscordBotConnection
 
 MCP_SOURCE = "vans-mcp-server"
-FULL_GMAIL = GMAIL_SEND_SCOPE
+GMAIL_SEND = GMAIL_SEND_SCOPE
 
 
 class _RecordingSignals(ThreadingHTTPServer):
@@ -154,7 +154,7 @@ def _bypass_auth(app_module, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(app_module, "_user_id", lambda: 1)
 
 
-def _google_ready(app_module, *, scopes: str = FULL_GMAIL) -> MagicMock:
+def _google_ready(app_module, *, scopes: str = GMAIL_SEND) -> MagicMock:
     store = MagicMock()
     store.is_connected.return_value = True
     store.get_granted_scopes.return_value = scopes

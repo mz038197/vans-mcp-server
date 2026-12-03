@@ -32,15 +32,14 @@ def missing_scopes_payload(
     *,
     connect_url: str | None,
     granted: str | None,
-    required: tuple[str, ...] = GMAIL_SEND_SCOPES,
 ) -> dict[str, Any]:
     return {
         "error": "missing_scopes",
         "message": (
-            "Google is connected but required Gmail scopes are missing. "
-            "Open connect_url and re-authorize to grant Gmail access."
+            "Google is connected but the gmail.send scope is missing. "
+            "Open connect_url and re-authorize to grant gmail.send."
         ),
-        "required_scopes": list(required),
+        "required_scopes": list(GMAIL_SEND_SCOPES),
         "granted_scopes": granted,
         "connect_url": connect_url,
     }
@@ -91,7 +90,6 @@ def ensure_gmail_ready(
     store: OAuthConnectionStore | None,
     oauth: GoogleOAuthService | None,
     public_url: str,
-    required_scopes: tuple[str, ...] = GMAIL_SEND_SCOPES,
 ) -> tuple[dict[str, Any] | None, Any]:
     """Return (error_payload, connection) — connection is StoredGoogleConnection when OK."""
     oauth_ok = oauth is not None and oauth.is_configured()
@@ -120,13 +118,9 @@ def ensure_gmail_ready(
             ),
             None,
         )
-    if not scopes_include(conn.scopes, required_scopes):
+    if not scopes_include(conn.scopes, GMAIL_SEND_SCOPES):
         return (
-            missing_scopes_payload(
-                connect_url=connect_url,
-                granted=conn.scopes,
-                required=required_scopes,
-            ),
+            missing_scopes_payload(connect_url=connect_url, granted=conn.scopes),
             None,
         )
     return None, conn
@@ -135,20 +129,27 @@ def ensure_gmail_ready(
 def send_email(
     *,
     user_id: int,
-    store: OAuthConnectionStore,
-    oauth: GoogleOAuthService,
+    store: OAuthConnectionStore | None,
+    oauth: GoogleOAuthService | None,
+    public_url: str,
     to: str,
     subject: str,
     body: str = "",
     confirm: bool = False,
 ) -> dict[str, Any]:
+    """Send one mail, or return an error payload.
+
+    The order of checks: confirm, then the Google connection and the
+    gmail.send scope, then the recipient.
+    """
     if not confirm:
         return confirmation_required_payload(to=to, subject=subject)
-    conn = store.get_valid_access_token(user_id)
-    if conn is None:
-        raise LookupError("not_connected")
-    if not scopes_include(conn.scopes, GMAIL_SEND_SCOPES):
-        raise PermissionError("missing_scopes")
+    error_payload, conn = ensure_gmail_ready(
+        user_id=user_id, store=store, oauth=oauth, public_url=public_url
+    )
+    if error_payload is not None:
+        return error_payload
+    assert oauth is not None
     if not (to or "").strip():
         raise ToolArgumentError("to is required")
 

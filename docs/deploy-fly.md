@@ -72,7 +72,7 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-fly.ps1 -SecretsOnly
 4. Testing 模式：把學生／測試帳號加進 Test users
 5. 若學生先前只授權部分 scopes（例如尚未含 Tasks，或是舊的授權沒有 `gmail.send`）：請再用 `google_get_connect_url` **重連一次**。新的授權會取代舊的。
 
-學生流程：Agent 呼叫 `google_get_connect_url` → 瀏覽器授權 → 可用 `calendar_*`、`gmail_*` 與 `tasks_*`。  
+學生流程：Agent 呼叫 `google_get_connect_url` → 瀏覽器授權 → 可用 `calendar_*`、`gmail_send_email` 與 `tasks_*`。  
 Gmail 只有 `gmail_send_email` 一個工具。Agent 不能讀信、搜尋信或整理信件。  
 `gmail_send_email` / `tasks_delete_task` 必須 `confirm=true` 才會執行。  
 完成任務：用 `tasks_update_task` 並傳 `status=completed`。
