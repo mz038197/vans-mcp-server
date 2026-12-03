@@ -19,9 +19,8 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 STATE_MAX_AGE_SECONDS = 600
 
 CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar"
-GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
-GMAIL_COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose"
-GMAIL_MODIFY_SCOPE = "https://www.googleapis.com/auth/gmail.modify"
+# Gmail only sends mail: gmail.send is a sensitive scope, not a restricted one (ADR 0006).
+GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
 TASKS_SCOPE = "https://www.googleapis.com/auth/tasks"
 
 GOOGLE_PORTAL_SCOPES = (
@@ -29,9 +28,7 @@ GOOGLE_PORTAL_SCOPES = (
     "email",
     "profile",
     CALENDAR_SCOPE,
-    GMAIL_READONLY_SCOPE,
-    GMAIL_COMPOSE_SCOPE,
-    GMAIL_MODIFY_SCOPE,
+    GMAIL_SEND_SCOPE,
     TASKS_SCOPE,
 )
 

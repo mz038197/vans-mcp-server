@@ -63,25 +63,23 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-fly.ps1 -SecretsOnly
 1. 啟用 **Google Calendar API**、**Gmail API** 與 **Google Tasks API**
 2. OAuth Consent Screen 加入 scopes：
    - `https://www.googleapis.com/auth/calendar`
-   - `https://www.googleapis.com/auth/gmail.readonly`
-   - `https://www.googleapis.com/auth/gmail.compose`（含建草稿與寄信）
-   - `https://www.googleapis.com/auth/gmail.modify`（含移到垃圾桶、標已讀／未讀、改使用者標籤；非永久刪除）
+   - `https://www.googleapis.com/auth/gmail.send`（只寄信。不要加 `gmail.readonly`、`gmail.compose` 或 `gmail.modify`：它們是受限制 scope，驗證時需要 CASA。見 ADR 0006）
    - `https://www.googleapis.com/auth/tasks`
    - 以及 openid / email / profile
 3. 同一個 OAuth Client 追加 Authorized redirect URIs：
    - `https://mcp.vanscoding.com/connect/google/callback`
    - `http://127.0.0.1:8080/connect/google/callback`（本機）
 4. Testing 模式：把學生／測試帳號加進 Test users
-5. 若學生先前只授權部分 scopes（例如尚未含 Tasks）：請再用 `google_get_connect_url` **重連一次**
+5. 若學生先前只授權部分 scopes（例如尚未含 Tasks，或是舊的授權沒有 `gmail.send`）：請再用 `google_get_connect_url` **重連一次**。新的授權會取代舊的。
 
 學生流程：Agent 呼叫 `google_get_connect_url` → 瀏覽器授權 → 可用 `calendar_*`、`gmail_*` 與 `tasks_*`。  
-`gmail_send_email` / `gmail_trash_message` / `gmail_delete_label` / `tasks_delete_task` 必須 `confirm=true` 才會執行。  
-篩選信件：用 `gmail_search_messages`（Gmail query；結果含 `unread` 與使用者標籤名稱）取得 id，再 `gmail_mark_read` / `gmail_mark_unread` / `gmail_modify_labels`（不必 confirm；`add_labels` 沒有的名稱會新建）或 `gmail_trash_message(message_ids, confirm=true)`（一批最多 25 封）。列出 User Label：`gmail_list_labels`。毀掉一個 User Label：`gmail_delete_label(name, confirm=true)`。  
+Gmail 只有 `gmail_send_email` 一個工具。Agent 不能讀信、搜尋信或整理信件。  
+`gmail_send_email` / `tasks_delete_task` 必須 `confirm=true` 才會執行。  
 完成任務：用 `tasks_update_task` 並傳 `status=completed`。
 
 ### 已知坑：refresh token 失效但 `connected=true`
 
-- **症狀**：`gmail_*`／`calendar_*` 報 `oauth2.googleapis.com/token` **400**；`google_get_connect_url` 卻說 already connected。
+- **症狀**：`gmail_send_email`／`calendar_*` 報 `oauth2.googleapis.com/token` **400**；`google_get_connect_url` 卻說 already connected。
 - **原因**：DB 仍有 `refresh_token_enc`，但 Google 端 refresh 已撤銷／失效；舊版在 `connected` 時把 `connect_url` 設成 `null`，無法重連。
 - **正確**：`google_get_connect_url` **一律回傳** `connect_url`（已連線也可重授權覆寫 token）。若 production 尚未部署此修正，可暫時刪除 `mcp_oauth_connections` 中該 `user_id`＋`provider=google` 列後再呼叫一次。
 

@@ -31,7 +31,7 @@ def test_authorize_url_includes_tasks():
     url = _oauth().authorize_url("abc")
     assert "auth%2Ftasks" in url
     assert "calendar" in url
-    assert "gmail.readonly" in url
+    assert "gmail.send" in url
 
 
 def test_delete_task_requires_confirm():
