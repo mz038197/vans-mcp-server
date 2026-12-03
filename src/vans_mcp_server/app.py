@@ -26,6 +26,7 @@ from vans_mcp_server.auth import (
     protected_resource_metadata,
     protected_resource_metadata_path,
 )
+from vans_mcp_server import legal
 from vans_mcp_server.database import warn_if_router_database_url
 from vans_mcp_server.device_relay import DeviceRelay, owner_from_claims
 from vans_mcp_server.errors import ToolArgumentError
@@ -2402,6 +2403,8 @@ for mw in reversed(api_key_http_middleware(auth)):
 app = Starlette(
     routes=[
         Route("/health", health, methods=["GET"]),
+        Route("/privacy", legal.privacy, methods=["GET"]),
+        Route("/terms", legal.terms, methods=["GET"]),
         WebSocketRoute("/device", device_entry),
         Route("/connect/google/start", connect_google_start, methods=["GET"]),
         Route("/connect/google/callback", connect_google_callback, methods=["GET"]),
