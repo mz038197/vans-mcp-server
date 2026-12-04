@@ -5,7 +5,7 @@ from __future__ import annotations
 from starlette.requests import Request
 from starlette.responses import HTMLResponse
 
-_UPDATED = "2026-12-03"
+_UPDATED = "2026-12-04"
 
 _STYLE = """
 body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 2rem auto;
@@ -15,8 +15,8 @@ footer { margin-top: 3rem; font-size: .9rem; color: #666; }
 """
 
 
-def _page(title: str, body: str, *, show_updated: bool = True) -> HTMLResponse:
-    updated = f"<p>最後更新：{_UPDATED}</p>" if show_updated else ""
+def _page(title: str, body: str, *, updated: str | None = _UPDATED) -> HTMLResponse:
+    updated_line = f"<p>最後更新：{updated}</p>" if updated else ""
     return HTMLResponse(
         f"""<!DOCTYPE html>
 <html lang="zh-Hant">
@@ -28,7 +28,7 @@ def _page(title: str, body: str, *, show_updated: bool = True) -> HTMLResponse:
 </head>
 <body>
 <h1>{title}</h1>
-{updated}
+{updated_line}
 {body}
 <footer><a href="/privacy">隱私權政策</a> · <a href="/terms">服務條款</a></footer>
 </body>
@@ -47,18 +47,22 @@ _PRIVACY_BODY = """
 <li>課程帳號編號：由 Vans Coding Router 的 API 金鑰驗證取得，用來分辨使用者。</li>
 <li>Google 授權權杖：使用者連結 Google 帳號時，本服務儲存 access token、refresh token、
 授權範圍和 Google 帳號編號。權杖在資料庫中加密儲存。</li>
-<li>Discord bot 權杖：使用者連結 Discord 時提供，在資料庫中加密儲存。</li>
-<li>使用紀錄：工具名稱、成功或失敗、回應時間和時間戳記。使用紀錄不包含郵件、行事曆或工作的內容。</li>
+<li>Discord bot 權杖：使用者連結 Discord 時提供，在資料庫中加密儲存。本服務也儲存這個 bot 的應用程式編號和使用者編號。</li>
+<li>使用紀錄：課程帳號編號、工具名稱、成功或失敗、錯誤類型、回應時間和時間戳記。使用紀錄不包含郵件、行事曆或工作的內容。</li>
+<li>錯誤紀錄：本服務發生錯誤時，記錄錯誤訊息和程式的錯誤位置，用來修正問題。錯誤訊息可能包含課程帳號編號和這次請求的部分內容。</li>
 </ul>
 
 <h2>2. 本服務如何使用 Google 使用者資料</h2>
 <p>本服務只在使用者的 AI agent 呼叫工具時，存取使用者自己的 Google 資料：</p>
 <ul>
-<li>Google Calendar：讀取、建立、修改和刪除使用者主要日曆上的活動。</li>
-<li>Gmail：只在使用者要求並同意後，代替使用者寄信。本服務不讀取、不搜尋、也不整理使用者的郵件。</li>
+<li>Google Calendar：讀取、建立、修改和刪除使用者主要日曆上的活動，以及查詢空閒時段。
+活動有邀請對象時，Google 會寄邀請信給他們。</li>
+<li>Gmail：代替使用者寄信。本服務不讀取、不搜尋、也不刪除使用者的郵件。</li>
 <li>Google Tasks：讀取、建立、修改和刪除工作。</li>
 </ul>
-<p>工具的結果只傳回給發出這次呼叫的使用者自己的 AI agent。本服務不儲存郵件、行事曆活動或工作的內容。</p>
+<p>寄信和刪除的工具必須明確確認（confirm=true）才會執行。沒有確認時，工具只回傳摘要，例如收件人和主旨，不做任何事。</p>
+<p>工具的結果只傳回給發出這次呼叫的使用者自己的 AI agent。agent 會把結果交給使用者在課程中使用的 AI 模型，
+讓模型回答使用者。本服務不儲存郵件、行事曆活動或工作的內容。</p>
 
 <h2>3. Limited Use（有限使用）聲明</h2>
 <p>Vans MCP Server's use and transfer to any other app of information received from Google APIs
@@ -75,14 +79,24 @@ including the Limited Use requirements.</p>
 </ul>
 
 <h2>4. 資料分享</h2>
-<p>本服務不把使用者資料分享給第三方。本服務的主機（Fly.io）和資料庫（Neon）只用來執行本服務。</p>
+<p>本服務不販售使用者資料。只有下列服務會收到資料，而且只用來提供本服務的功能：</p>
+<ul>
+<li>Fly.io：本服務的主機。</li>
+<li>Neon：本服務的資料庫，儲存加密的權杖和使用紀錄。</li>
+<li>Slack：錯誤紀錄經由 vans-signals 送到老師的 Slack 頻道，用來修正問題。</li>
+<li>Vans Coding Router：驗證使用者的 API 金鑰。</li>
+<li>網路搜尋、讀取網頁和圖片產生服務：使用者的 agent 呼叫這些工具時，搜尋文字、網址和圖片描述經由 Vans Coding Router 送到這些外部服務。這些工具不送出 Google 使用者資料。</li>
+<li>Discord：使用者連結自己的 bot 以後，本服務用這個 bot 讀取和送出頻道訊息。</li>
+<li>使用者自己的電腦：透過 VansPod 使用本機工具時，本服務把指令送到使用者自己的電腦，再把結果傳回使用者的 agent。</li>
+</ul>
 
 <h2>5. 資料保存與刪除</h2>
 <ul>
-<li>授權權杖保存到使用者取消連結為止。</li>
+<li>Google 授權權杖、Discord bot 權杖和使用紀錄保存到使用者要求刪除為止。使用者重新連結 Google 時，新的授權取代舊的。</li>
+<li>錯誤紀錄保存在老師的 Slack 頻道。使用者要求刪除資料時，我們也刪除和這位使用者有關的錯誤紀錄。</li>
 <li>使用者可以在 <a href="https://myaccount.google.com/permissions">Google 帳戶的第三方存取權頁面</a>
 隨時移除本服務的存取權。</li>
-<li>要刪除本服務儲存的權杖和使用紀錄，請聯絡你的課程老師。我們會在 30 天內刪除。</li>
+<li>要刪除本服務儲存的權杖、使用紀錄和錯誤紀錄，請聯絡你的課程老師。我們會在 30 天內刪除。</li>
 </ul>
 
 <h2>6. 安全</h2>
@@ -118,7 +132,8 @@ Google Calendar、Gmail、Google Tasks 和 Discord。</p>
 請不要依賴本服務處理重要或緊急的事情。</p>
 
 <h2>5. 停止使用</h2>
-<p>你可以隨時取消連結 Google 或 Discord 帳號。你違反這些條款時，我們可以停用你的存取權。</p>
+<p>你可以隨時在 <a href="https://myaccount.google.com/permissions">Google 帳戶的第三方存取權頁面</a>移除本服務的 Google 存取權，或在 Discord Developer Portal 重設你的 Discord bot 權杖。
+你違反這些條款時，我們可以停用你的存取權。</p>
 
 <h2>6. 隱私權</h2>
 <p>本服務如何處理你的資料，請看<a href="/privacy">隱私權政策</a>。</p>
@@ -133,7 +148,7 @@ _HOME_BODY = """
 學生的 AI agent 透過 MCP 工具，使用學生自己的帳號來規劃行程、管理待辦工作和通知別人。</p>
 
 <h2>使用 Google 帳號的功能</h2>
-<p>學生自己連結 Google 帳號以後，agent 只在學生要求時使用這些功能：</p>
+<p>學生自己連結 Google 帳號以後，學生的 agent 可以使用這些功能：</p>
 <ul>
 <li>Google Calendar：列出活動、找空閒時段，以及建立、修改和刪除主要日曆上的活動。
 活動有邀請對象時，Google 會寄邀請信給他們。</li>
@@ -160,7 +175,7 @@ See the <a href="/privacy">privacy policy</a> and the <a href="/terms">terms of 
 
 
 async def home(_request: Request) -> HTMLResponse:
-    return _page("Vans MCP Server", _HOME_BODY, show_updated=False)
+    return _page("Vans MCP Server", _HOME_BODY, updated=None)
 
 
 async def privacy(_request: Request) -> HTMLResponse:
