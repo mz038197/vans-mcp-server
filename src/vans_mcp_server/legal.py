@@ -1,4 +1,4 @@
-"""Public privacy policy and terms pages, linked from the Google OAuth consent screen."""
+"""Public homepage, privacy policy and terms pages, linked from the Google OAuth consent screen."""
 
 from __future__ import annotations
 
@@ -15,7 +15,8 @@ footer { margin-top: 3rem; font-size: .9rem; color: #666; }
 """
 
 
-def _page(title: str, body: str) -> HTMLResponse:
+def _page(title: str, body: str, *, show_updated: bool = True) -> HTMLResponse:
+    updated = f"<p>最後更新：{_UPDATED}</p>" if show_updated else ""
     return HTMLResponse(
         f"""<!DOCTYPE html>
 <html lang="zh-Hant">
@@ -27,7 +28,7 @@ def _page(title: str, body: str) -> HTMLResponse:
 </head>
 <body>
 <h1>{title}</h1>
-<p>最後更新：{_UPDATED}</p>
+{updated}
 {body}
 <footer><a href="/privacy">隱私權政策</a> · <a href="/terms">服務條款</a></footer>
 </body>
@@ -125,6 +126,41 @@ Google Calendar、Gmail、Google Tasks 和 Discord。</p>
 <h2>7. 條款變更</h2>
 <p>條款變更時，我們會更新這個頁面和上方的「最後更新」日期。</p>
 """
+
+
+_HOME_BODY = """
+<p>Vans MCP Server（以下稱「本服務」，網址 mcp.vanscoding.com）是 Vans Coding 課程的教學服務。
+學生的 AI agent 透過 MCP 工具，使用學生自己的帳號來規劃行程、管理待辦工作和通知別人。</p>
+
+<h2>使用 Google 帳號的功能</h2>
+<p>學生自己連結 Google 帳號以後，agent 只在學生要求時使用這些功能：</p>
+<ul>
+<li>Google Calendar：列出活動、找空閒時段，以及建立、修改和刪除主要日曆上的活動。
+活動有邀請對象時，Google 會寄邀請信給他們。</li>
+<li>Google Tasks：列出、建立、修改、完成和刪除工作。</li>
+<li>Gmail：代替學生寄一封信。本服務不讀取、不搜尋、也不刪除學生的郵件。</li>
+</ul>
+<p>寄信、刪除活動、刪除工作和送出 Discord 訊息的工具，必須明確確認（confirm=true）才會執行。
+沒有確認時，工具只回傳摘要，例如收件人和主旨，不做任何事。</p>
+
+<h2>其他功能</h2>
+<ul>
+<li>Discord：用學生自己的 bot 讀取和送出頻道訊息。</li>
+<li>網路搜尋、讀取網頁和產生圖片。</li>
+<li>透過 VansPod，在學生自己的電腦上讀寫檔案和執行指令。</li>
+</ul>
+
+<h2>About (English)</h2>
+<p>Vans MCP Server is a teaching tool for the Vans Coding course.
+Each student connects their own Google account.
+The student's AI agent then uses Google Calendar and Google Tasks, and sends email with Gmail.
+The app cannot read, search, or delete the student's mail.
+See the <a href="/privacy">privacy policy</a> and the <a href="/terms">terms of service</a>.</p>
+"""
+
+
+async def home(_request: Request) -> HTMLResponse:
+    return _page("Vans MCP Server", _HOME_BODY, show_updated=False)
 
 
 async def privacy(_request: Request) -> HTMLResponse:
