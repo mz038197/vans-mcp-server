@@ -175,6 +175,10 @@ def call_tool(
 
 
 def list_tools(client: TestClient, key: str, entry: str) -> set[str]:
+    return {tool["name"] for tool in tool_list(client, key, entry)}
+
+
+def tool_list(client: TestClient, key: str, entry: str) -> list[dict]:
     headers = {
         "Authorization": f"Bearer {key}",
         "Accept": ACCEPT,
@@ -192,7 +196,7 @@ def list_tools(client: TestClient, key: str, entry: str) -> set[str]:
     res = client.post(
         entry, headers=headers, json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
     )
-    return {tool["name"] for tool in _rpc_result(res)["result"]["tools"]}
+    return _rpc_result(res)["result"]["tools"]
 
 
 @pytest.fixture
@@ -239,6 +243,52 @@ def test_a_hello_without_a_computer_name_is_rejected(client):
 def test_the_five_local_tools_are_offered_on_both_entries(client, entry):
     names = list_tools(client, ALICE, entry)
     assert {"local_status", "list_files", "read_file", "write_file", "bash"} <= names
+
+
+# --- what the Remote Agent reads about the Local Tools (VansPod ADR 0016) --
+
+
+def _tools_by_name(client) -> dict[str, dict]:
+    tools = {tool["name"]: tool for tool in tool_list(client, ALICE, "/mcp/")}
+    for tool in tools.values():
+        # A docstring wraps its lines; the agent reads the words.
+        tool["description"] = " ".join(tool["description"].split())
+    return tools
+
+
+@pytest.mark.parametrize("name", ["list_files", "read_file", "write_file"])
+def test_a_file_tool_says_it_can_use_any_path_on_the_computer(client, name):
+    description = _tools_by_name(client)[name]["description"]
+
+    assert "any path on the student's computer" in description
+    assert "A relative path starts at the Project Folder" in description
+    for form in ("C:\\...", "C:/...", "/c/...", "~/..."):
+        assert form in description
+    assert "outside the Project Folder" in description
+    assert "student must approve" in description
+    assert "Secret File" in description
+
+
+def test_bash_tells_the_agent_to_read_and_list_with_the_file_tools(client):
+    description = _tools_by_name(client)["bash"]["description"]
+
+    assert "Use read_file to read a file" in description
+    assert "list_files to list a folder" in description
+
+
+def test_the_local_tool_arguments_do_not_change(client):
+    tools = _tools_by_name(client)
+
+    assert {
+        name: set(tools[name]["inputSchema"].get("properties", {}))
+        for name in ("local_status", "list_files", "read_file", "write_file", "bash")
+    } == {
+        "local_status": set(),
+        "list_files": {"path", "device"},
+        "read_file": {"path", "device"},
+        "write_file": {"path", "content", "device"},
+        "bash": {"command", "device"},
+    }
 
 
 # --- routing ----------------------------------------------------------------

@@ -68,11 +68,13 @@ Tools and arguments (the server removes the agent's `device` argument before it 
 | `tool` | `arguments` | Approval on the Device |
 |---|---|---|
 | `local_status` | `{}` | No |
-| `list_files` | `{"path": "."}` (path relative to the Project Folder; default `"."`) | No |
-| `read_file` | `{"path": "src/main.py"}` | No |
+| `list_files` | `{"path": "."}` (default `"."`) | Only outside the Project Folder |
+| `read_file` | `{"path": "src/main.py"}` | Only outside the Project Folder |
 | `write_file` | `{"path": "src/main.py", "content": "..."}` | Yes |
 | `bash` | `{"command": "python main.py"}` | Yes |
 | `save_image` | `{"data": "<base64>", "mime_type": "image/png", "file_name": "image-20261201-101500.png"}` | Yes |
+
+The `path` of `list_files`, `read_file` and `write_file` can be any path on the computer (VansPod ADR 0016). A relative path starts at the Project Folder. The Device accepts `C:\...`, `C:/...`, `/c/...` and `~/...`.
 
 A Device must answer an unknown `tool` with the error `unknown_tool`.
 
@@ -126,8 +128,8 @@ Error codes that the Device uses (the server passes them on without change):
 | `denied` | The student denied the Local Tool Approval. Nothing ran. |
 | `approval_timeout` | The approval was not decided in time (2 minutes from when it is shown). Nothing ran. |
 | `no_project_folder` | No Project Folder is chosen. |
-| `outside_project_folder` | The path resolves outside the Project Folder. |
-| `secret_file` | `read_file` refused a secret file. |
+| `outside_project_folder` | Only from a VansPod before VansPod ADR 0016: the path resolves outside the Project Folder. |
+| `secret_file` | The path is a Secret File (`read_file`), or a folder that is wholly secret (`list_files`). |
 | `not_found` | The file or folder does not exist. |
 | `invalid_arguments` | An argument is missing or has the wrong type. |
 | `unknown_tool` | The Device does not know `tool`. |
