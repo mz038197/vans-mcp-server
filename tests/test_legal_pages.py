@@ -44,3 +44,25 @@ def test_privacy_page_says_gmail_only_sends_mail(client):
     for claim in ("搜尋和讀取郵件", "讀取郵件", "草稿", "標籤", "已讀", "垃圾桶"):
         assert claim not in body
     assert "Limited Use requirements" in body
+
+
+def test_homepage_names_the_app_and_links_to_privacy_and_terms(client):
+    res = client.get("/")
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/html")
+    assert "Vans MCP Server" in res.text
+    assert 'href="/privacy"' in res.text
+    assert 'href="/terms"' in res.text
+
+
+def test_privacy_page_names_the_services_that_receive_data(client):
+    body = client.get("/privacy").text
+    assert "不把使用者資料分享給第三方" not in body
+    for provider in ("Fly.io", "Neon", "Slack", "Vans Coding Router", "Discord", "VansPod"):
+        assert provider in body
+    assert "活動有邀請對象時，Google 會寄邀請信給他們" in body
+
+
+def test_legal_pages_do_not_promise_an_unlink_feature(client):
+    for path in ("/privacy", "/terms"):
+        assert "取消連結" not in client.get(path).text

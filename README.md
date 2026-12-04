@@ -31,7 +31,7 @@ uv run vans-mcp-server
 - MCP: `http://127.0.0.1:8080/mcp/`（Streamable HTTP；請帶尾斜線）
 - Google connect: `http://127.0.0.1:8080/connect/google/start?state=...`（由 `google_get_connect_url` 產生）
 - Discord connect: `http://127.0.0.1:8080/connect/discord/start?state=...`（由 `discord_get_connect_url` 產生；需 `DISCORD_GUILD_ID`）
-- Privacy policy and terms: `http://127.0.0.1:8080/privacy`, `http://127.0.0.1:8080/terms`（公開頁面，Google OAuth 同意畫面的「品牌」頁會連到這裡）
+- Homepage, privacy policy and terms: `http://127.0.0.1:8080/`, `http://127.0.0.1:8080/privacy`, `http://127.0.0.1:8080/terms`（公開頁面，Google OAuth 同意畫面的「品牌」頁會連到這裡）
 
 Keys are verified by the router's Key Check (`POST /internal/key-check`, router ADR 0079 and 0082): `VCR_URL` (default `https://ai.vanscoding.com`) and `VCR_SERVICE_CREDENTIAL`. Classroom API Keys and Personal API Keys both work; a pass is cached for 60 seconds, and a router that is down or slower than 3 seconds means every uncached key is refused with 「驗證服務暫時無法使用，請稍後再試」. For local work without a router, set `MCP_DEV_BYPASS_KEY` only; the server refuses to start when it is set and `FLY_APP_NAME` is present. `mcp_usage` and the Google/Discord connections live in the service's own database, `VANS_MCP_DATABASE_URL` (`vans_mcp_server`, role `vans_mcp_server_app`; router ADR 0071, 0073). Without it, usage goes to the log and Google/Discord connect is unavailable. The router's `DATABASE_URL` is not read; if it is still set, startup logs a warning. The one-off move from `neondb`: [docs/mcp-database-move.md](docs/mcp-database-move.md).
 

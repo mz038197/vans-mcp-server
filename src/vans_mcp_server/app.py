@@ -1890,6 +1890,7 @@ for mw in reversed(api_key_http_middleware(auth)):
 
 app = Starlette(
     routes=[
+        Route("/", legal.home, methods=["GET"]),
         Route("/health", health, methods=["GET"]),
         Route("/privacy", legal.privacy, methods=["GET"]),
         Route("/terms", legal.terms, methods=["GET"]),
