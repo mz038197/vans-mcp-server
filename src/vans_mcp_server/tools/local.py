@@ -69,9 +69,13 @@ def register_local_tools(
         the Project Folder. The path can be C:\\..., C:/..., /c/... (Git Bash) or
         ~/... (the student's home folder). For a folder outside the Project Folder,
         the student must approve the call on their computer first (VansPod approves it
-        for them during Auto Approval), and the reply shows the full path. A Secret
-        File folder, such as ~/.ssh, is refused; a normal folder still shows the names
-        of its Secret Files.
+        for them during Auto Approval). Only after the approval does VansPod check the
+        path, so a denied call says nothing about it. The reply shows the full path.
+        A folder that is wholly secret is refused without a question: ~/.ssh, the
+        GitHub CLI config folder, the Chrome and Edge user data folders, and the
+        VansPod data folders, in the student's real home and app-data folders. A
+        folder with the same name in another place is a normal folder. A normal
+        folder still shows the names of its Secret Files.
 
         Args:
             path: A folder path ("." is the Project Folder).
@@ -94,8 +98,13 @@ def register_local_tools(
         at the Project Folder. The path can be C:\\..., C:/..., /c/... (Git Bash) or
         ~/... (the student's home folder). For a file outside the Project Folder, the
         student must approve the call on their computer first (VansPod approves it for
-        them during Auto Approval), and the reply shows the full path. A Secret File
-        (.env, keys, ~/.ssh, .git-credentials, GitHub CLI and browser data) is refused.
+        them during Auto Approval). Only after the approval does VansPod check the
+        path, so a denied call says nothing about it. The reply shows the full path.
+        A Secret File is refused without a question: .env, keys, .git-credentials, or
+        any file in a folder that is wholly secret. These folders are ~/.ssh, the
+        GitHub CLI config folder, the Chrome and Edge user data folders, and the
+        VansPod data folders, in the student's real home and app-data folders. A
+        folder with the same name in another place is a normal folder.
 
         Args:
             path: A file path.
@@ -119,7 +128,7 @@ def register_local_tools(
         at the Project Folder. The path can be C:\\..., C:/..., /c/... (Git Bash) or
         ~/... (the student's home folder). The student must approve every write on
         their computer first (VansPod approves it for them during Auto Approval,
-        except a write to a Secret File such as .env, keys or ~/.ssh). The approval
+        except a write to a Secret File such as .env, a key, or a file in ~/.ssh). The approval
         marks a path outside the Project Folder, and the reply shows its full path.
         A denial or a time-out means the file was not written.
 

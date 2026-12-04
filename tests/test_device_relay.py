@@ -269,6 +269,30 @@ def test_a_file_tool_says_it_can_use_any_path_on_the_computer(client, name):
     assert "Secret File" in description
 
 
+@pytest.mark.parametrize("name", ["list_files", "read_file"])
+def test_a_read_tool_says_the_approval_comes_before_vanspod_checks_the_path(
+    client, name
+):
+    description = _tools_by_name(client)[name]["description"]
+
+    assert "Only after the approval does VansPod check the path" in description
+
+
+@pytest.mark.parametrize("name", ["list_files", "read_file"])
+def test_a_read_tool_names_the_folders_that_are_wholly_secret(client, name):
+    description = _tools_by_name(client)[name]["description"]
+
+    assert "a folder that is wholly secret" in description.lower()
+    assert "Secret File folder" not in description
+    for place in (
+        "~/.ssh",
+        "GitHub CLI config folder",
+        "Chrome and Edge user data folders",
+        "VansPod data folders",
+    ):
+        assert place in description
+
+
 def test_bash_tells_the_agent_to_read_and_list_with_the_file_tools(client):
     description = _tools_by_name(client)["bash"]["description"]
 
