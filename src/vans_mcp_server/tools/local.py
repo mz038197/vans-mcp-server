@@ -58,17 +58,27 @@ def register_local_tools(
     @mcp.tool(
         name="list_files",
         annotations={
-            "title": "List files in the Project Folder",
+            "title": "List files on the student's computer",
             "readOnlyHint": True,
             "idempotentHint": True,
             **common,
         },
     )
     async def list_files(path: str = ".", device: str | None = None) -> str:
-        """List a folder inside the Project Folder on the student's computer.
+        """List a folder at any path on the student's computer. A relative path starts at
+        the Project Folder. The path can be C:\\..., C:/..., /c/... (Git Bash) or
+        ~/... (the student's home folder). For a folder outside the Project Folder,
+        the student must approve the call on their computer first (VansPod approves it
+        for them during Auto Approval). Only after the approval does VansPod check the
+        path, so a denied call says nothing about it. The reply shows the full path.
+        A folder that is wholly secret is refused without a question: ~/.ssh, the
+        GitHub CLI config folder, the Chrome and Edge user data folders, and the
+        VansPod data folders, in the student's real home and app-data folders. A
+        folder with the same name in another place is a normal folder. A normal
+        folder still shows the names of its Secret Files.
 
         Args:
-            path: A folder relative to the Project Folder ("." is the Project Folder).
+            path: A folder path ("." is the Project Folder).
             device: The computer name from local_status. May be omitted when exactly
                 one computer is connected; required when there are two or more.
         """
@@ -77,17 +87,27 @@ def register_local_tools(
     @mcp.tool(
         name="read_file",
         annotations={
-            "title": "Read a text file in the Project Folder",
+            "title": "Read a text file on the student's computer",
             "readOnlyHint": True,
             "idempotentHint": True,
             **common,
         },
     )
     async def read_file(path: str, device: str | None = None) -> str:
-        """Read a text file inside the Project Folder. Secret files (.env, keys) are refused.
+        """Read a text file at any path on the student's computer. A relative path starts
+        at the Project Folder. The path can be C:\\..., C:/..., /c/... (Git Bash) or
+        ~/... (the student's home folder). For a file outside the Project Folder, the
+        student must approve the call on their computer first (VansPod approves it for
+        them during Auto Approval). Only after the approval does VansPod check the
+        path, so a denied call says nothing about it. The reply shows the full path.
+        A Secret File is refused without a question: .env, keys, .git-credentials, or
+        any file in a folder that is wholly secret. These folders are ~/.ssh, the
+        GitHub CLI config folder, the Chrome and Edge user data folders, and the
+        VansPod data folders, in the student's real home and app-data folders. A
+        folder with the same name in another place is a normal folder.
 
         Args:
-            path: A file relative to the Project Folder.
+            path: A file path.
             device: The computer name from local_status. May be omitted when exactly
                 one computer is connected; required when there are two or more.
         """
@@ -96,7 +116,7 @@ def register_local_tools(
     @mcp.tool(
         name="write_file",
         annotations={
-            "title": "Write a text file in the Project Folder (student approves)",
+            "title": "Write a text file on the student's computer (student approves)",
             "readOnlyHint": False,
             "idempotentHint": True,
             "destructiveHint": True,
@@ -104,11 +124,16 @@ def register_local_tools(
         },
     )
     async def write_file(path: str, content: str, device: str | None = None) -> str:
-        """Write a text file inside the Project Folder. The student must approve it on
-        their computer first; a denial or a time-out means the file was not written.
+        """Write a text file at any path on the student's computer. A relative path starts
+        at the Project Folder. The path can be C:\\..., C:/..., /c/... (Git Bash) or
+        ~/... (the student's home folder). The student must approve every write on
+        their computer first (VansPod approves it for them during Auto Approval,
+        except a write to a Secret File such as .env, a key, or a file in ~/.ssh). The approval
+        marks a path outside the Project Folder, and the reply shows its full path.
+        A denial or a time-out means the file was not written.
 
         Args:
-            path: A file relative to the Project Folder.
+            path: A file path.
             content: The whole new text of the file.
             device: The computer name from local_status. May be omitted when exactly
                 one computer is connected; required when there are two or more.
@@ -128,6 +153,8 @@ def register_local_tools(
     async def bash(command: str, device: str | None = None) -> str:
         """Run one command in Git Bash, starting in the Project Folder. The student must
         approve it first. It stops after 60 seconds, and long output is cut.
+        Use read_file to read a file and list_files to list a folder, also outside the
+        Project Folder: they check for Secret Files and give a fixed reply format.
 
         Args:
             command: The bash command line.
