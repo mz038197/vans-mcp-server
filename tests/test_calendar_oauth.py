@@ -42,6 +42,19 @@ def test_authorize_url_is_offline_consent():
     assert "calendar" in url
 
 
+def test_authorize_url_does_not_merge_old_grants():
+    # A student who granted the old Gmail read scopes must get a new token
+    # with only the scopes the app asks for now.
+    oauth = GoogleOAuthService(
+        client_id="cid",
+        client_secret="csecret",
+        redirect_uri="http://127.0.0.1:8080/connect/google/callback",
+        session_secret="session-secret-for-tests",
+    )
+    url = oauth.authorize_url("abc")
+    assert "include_granted_scopes" not in url
+
+
 def test_not_connected_payload_includes_connect_url():
     payload = calendar_tools.not_connected_payload(
         connect_url="http://127.0.0.1:8080/connect/google/start?state=x",

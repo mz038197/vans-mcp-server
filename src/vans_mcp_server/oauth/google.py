@@ -161,7 +161,6 @@ class GoogleOAuthService:
             "state": state,
             "access_type": "offline",
             "prompt": "consent",
-            "include_granted_scopes": "true",
         }
         return f"{GOOGLE_AUTH_URL}?{urlencode(params)}"
 
