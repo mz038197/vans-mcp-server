@@ -40,7 +40,7 @@ ALICE_LAST_WEEK = "vcr_sk_alice_session_700"
 BOB = "vcr_sk_bob_session_789"
 REFUSED = "vcr_sk_refused"
 
-NO_DEVICE_HINT_PARTS = ("VansPod", "讓 Agent Builder 使用這台電腦", "暱稱")
+NO_DEVICE_HINT_PARTS = ("VansPod", "讓 Agent Builder 使用這台電腦", "暱稱", "Google 帳號")
 
 
 def _classroom(student_id: int, class_session_id: int) -> dict:

@@ -183,7 +183,7 @@ Errors that the server makes itself:
 
 | `error` | When | Extra fields |
 |---|---|---|
-| `no_device` | The caller has no connected Device. `message` is the fixed hint: open VansPod, turn on 讓 Agent Builder 使用這台電腦, and sign in to Agent Builder with the same nickname as VansPod. | none |
+| `no_device` | The caller has no connected Device. `message` is the fixed hint: open VansPod, turn on 讓 Agent Builder 使用這台電腦, and sign in to Agent Builder as the same student as in VansPod: the same nickname, case included, or the same Google account. | none |
 | `device_required` | The caller has two or more Devices and did not give `device`. | `devices`: the names |
 | `unknown_device` | No Device of the caller has the name in `device`. | `devices`: the names |
 | `device_disconnected` | The Device closed while the call was in flight. It is not known if the work was done. | `device` |
