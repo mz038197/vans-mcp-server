@@ -70,7 +70,14 @@ An issue is named by its key, such as `<KEY>-123`. Write the key in full, never 
 
 ## Pull requests as a triage surface
 
-**PRs as a request surface: no.** Pull requests live on GitHub, not in Jira, so `/triage` reads issues from Jira only. Put the Jira key in the branch name and the PR title (for example `<KEY>-123-add-login`), so the Jira GitHub integration links them.
+**PRs as a request surface: no.** Pull requests live on GitHub, not in Jira, so `/triage` reads issues from Jira only.
+
+The Jira GitHub integration links a branch or a PR to an issue when its name or title has the issue key. Use these names:
+
+- **Feature branch**: `feature/<feature>`, with no key. The spec does not exist yet when this branch is created.
+- **Ticket branch**: start the name with the ticket key, for example `<KEY>-124-add-login`.
+- **Branch for a standalone issue**: start the name with the issue key, for example `<KEY>-130-fix-typo`.
+- **PR title**: start the title with the spec key, or with the issue key for a standalone issue. For example: `<KEY>-123 Add login`.
 
 ## When a skill says "publish to the issue tracker"
 
