@@ -242,7 +242,7 @@ def test_mcp_oauth_metadata_names_the_router(monkeypatch):
         assert res.json() == {
             "resource": "https://mcp.vanscoding.com/mcp-oauth",
             "authorization_servers": ["https://ai.vanscoding.com"],
-            "scopes_supported": ["classroom"],
+            "scopes_supported": ["student", "key"],
             "bearer_methods_supported": ["header"],
         }
 
