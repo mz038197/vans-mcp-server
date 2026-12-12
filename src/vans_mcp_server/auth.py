@@ -186,7 +186,8 @@ class RequireApiKeyMiddleware:
 
 
 OAUTH_ENTRY_PATH = "/mcp-oauth"
-OAUTH_SCOPE = "classroom"
+# Agent Builder asks the router for a student and that student's key (router ADR 0109).
+OAUTH_SCOPES = ("student", "key")
 
 
 def protected_resource_metadata_path(entry_path: str = OAUTH_ENTRY_PATH) -> str:
@@ -201,7 +202,7 @@ def protected_resource_metadata(
     return {
         "resource": public_url.rstrip("/") + entry_path,
         "authorization_servers": [vcr_url.rstrip("/")],
-        "scopes_supported": [OAUTH_SCOPE],
+        "scopes_supported": list(OAUTH_SCOPES),
         "bearer_methods_supported": ["header"],
     }
 
