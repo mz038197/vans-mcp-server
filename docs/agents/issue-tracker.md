@@ -42,12 +42,12 @@ One Jira project holds the issues of many repos, so each issue names the repos i
 
 ## Ticket lifecycle
 
-The agents move each ticket (`Subtask`) and standalone issue (`Task`) through the statuses themselves, with no step left to the user:
+The agents move each ticket (`Subtask`) and standalone issue (`Task`) through the statuses themselves, with no status move left to the user. The user only merges the PR (see step 4):
 
 1. **Start**: before any other work, the agent that takes the ticket assigns it to the user (`jira issue assign <KEY>-123 "$(jira me)"`) and moves it to `In Progress`. With `/implement-spec`, each implementer subagent does this for its own ticket.
 2. **Finish the work**: when the code is written and its tests pass, the same agent posts a comment with what it did and the branch or commit, then moves the ticket to `In Review`.
 3. **Review**: when every ticket of the spec is `In Review`, `/code-review` runs on the integration branch, and its fixes land.
-4. **Done**: after the review fixes land, move each ticket to `Done`, then close the spec (see **Close the spec**). Work with no code-review step, such as one ticket through `/implement`, runs `/code-review` on its branch before it moves the ticket to `Done`.
+4. **Done**: a ticket moves to `Done` only after the user merges the PR into the default branch. Until the merge, each ticket stays in `In Review`. After the merge, the commander moves each ticket to `Done`. For a spec, the commander then closes the spec (see **Close the spec**). Work with no code-review step, such as one ticket through `/implement`, runs `/code-review` on its branch before it opens the PR.
 
 Jira closes work only through these transitions. A pull request never closes a Jira issue, so `/implement-spec` treats this tracker as one that does not close work through PRs. A PR title carries the Jira key only to link the two.
 
@@ -60,8 +60,8 @@ An issue is named by its key, such as `<KEY>-123`. Write the key in full, never 
 - **List issues**: `jira issue list -l <label> --plain --no-truncate --columns key,summary,status,labels,assignee`. Add `-s "<status>"` to filter by status, or `-q '<JQL>'` for any other filter. `jira` adds its own `ORDER BY`, so a `-q` query must not contain one; use `--order-by <field>` instead. The search index lags a few seconds behind a write, so a list run right after a write can show the old state. To check one issue right after a write, use **Read an issue**.
 - **List a spec's tickets**: `jira issue list -q 'parent = <STORY-KEY>' --plain --no-truncate --columns key,summary,status,assignee`. Read each ticket for its blocking links to build the task graph.
 - **Make an issue a child of a parent**: `jira issue create ... -P <PARENT-KEY>`. Under a `Story`, use `-t Subtask`. In a company-managed project where `-P` refuses an `Epic`, run `jira epic add <EPIC-KEY> <CHILD-KEY>` after the create.
-- **Blocking**: Jira's native **Blocks** issue link, the canonical, UI-visible representation. Add it with `jira issue link <BLOCKER-KEY> <CHILD-KEY> Blocks`: the blocker comes first, and the child then shows "is blocked by <BLOCKER-KEY>". A ticket is unblocked when every blocker is in the Done status category.
-- **Count open blockers**: `jira issue list -q 'issue in linkedIssues("<CHILD-KEY>", "is blocked by") AND statusCategory != Done' --plain --no-headers --columns key`. "No result found" (exit code 1) means the ticket is startable.
+- **Blocking**: Jira's native **Blocks** issue link, the canonical, UI-visible representation. Add it with `jira issue link <BLOCKER-KEY> <CHILD-KEY> Blocks`: the blocker comes first, and the child then shows "is blocked by <BLOCKER-KEY>". A ticket is unblocked when every blocker is in `In Review` or in the Done status category. A blocker in `In Review` counts, because its ticket stays there until the user merges the PR (see **Ticket lifecycle**).
+- **Count open blockers**: `jira issue list -q 'issue in linkedIssues("<CHILD-KEY>", "is blocked by") AND status != "In Review" AND statusCategory != Done' --plain --no-headers --columns key`. "No result found" (exit code 1) means the ticket is startable.
 - **Move an issue**: `jira issue move <KEY>-123 "<status>"`, with a status from **Project settings**.
 - **Comment on an issue**: `jira issue comment add <KEY>-123 --no-input --template -` with the body on stdin.
 - **Apply / remove labels**: `jira issue edit <KEY>-123 -l <label> --no-input` adds a label; `-l -<label>` (a leading minus) removes one.
