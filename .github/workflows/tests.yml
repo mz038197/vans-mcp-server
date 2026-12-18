@@ -1,0 +1,69 @@
+# fly-deploy.yml finds this workflow by this name and by the file name tests.yml.
+# If you change either one, change fly-deploy.yml too.
+name: Tests
+
+# Runs the test suite on every pull request and on every push to main.
+# fly-deploy.yml deploys main only after this workflow passed on the same commit.
+# This workflow needs no secrets. The Postgres password below is a throwaway
+# value for the CI service container only.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  # Cancel an older run only on a pull request. Each push to main keeps its own run.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pytest:
+    name: pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vans_mcp
+          POSTGRES_PASSWORD: ci-test-only
+          POSTGRES_DB: vans_mcp_server
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vans_mcp -d vans_mcp_server"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # tests/test_mcp_database_postgres.py runs only when this is set.
+      VANS_MCP_TEST_TARGET_URL: postgresql://vans_mcp:ci-test-only@127.0.0.1:5432/vans_mcp_server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      # pytest and pytest-asyncio are in the "dev" extra.
+      - name: Install Python and dependencies
+        run: uv sync --locked --extra dev
+
+      - name: Run tests
+        # GitHub runs "shell: bash" with "-eo pipefail", so a pytest failure fails this step.
+        shell: bash
+        run: uv run pytest -q -rs | tee pytest-output.txt
+
+      # CI has Postgres, so every test must run. A skipped test is not a pass.
+      - name: Check that no test was skipped
+        shell: bash
+        run: |
+          if grep -E "^SKIPPED " pytest-output.txt; then
+            echo "pytest skipped the tests above. Every test must run in CI."
+            exit 1
+          fi

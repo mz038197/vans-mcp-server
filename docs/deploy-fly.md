@@ -4,7 +4,7 @@
 
 - `flyctl auth login`
 - Squarespace DNS：`mcp.vanscoding.com` → Fly（對齊 `ai.vanscoding.com` 做法）
-- GitHub repo secret：`FLY_API_TOKEN`（push `main` 自動 deploy）
+- GitHub repo secret：`FLY_API_TOKEN`（push `main` 後，Tests 通過才自動 deploy）
 
 ## Secrets
 
@@ -107,7 +107,11 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-fly.ps1
 
 ### 自動（GitHub Actions）
 
-`git push origin main` → `.github/workflows/fly-deploy.yml` → `flyctl deploy`。
+`git push origin main` → `.github/workflows/tests.yml`（Tests）→ 通過 → `.github/workflows/fly-deploy.yml` → `flyctl deploy`。
+
+- Tests 在每個 PR 和每次 push `main` 時跑。Tests 失敗，就不部署。
+- 部署前，`fly-deploy.yml` 再查一次：這個 commit 在 push 時的 Tests 有通過，而且還是 `main` 的最新 commit。舊的 commit 不會蓋掉新的。
+- 在 Actions 頁手動執行 `Fly Deploy`（`main`）：只有在這個 commit 的 Tests 已經通過時才部署。
 
 一次性設定 deploy token：
 

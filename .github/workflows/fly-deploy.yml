@@ -1,18 +1,80 @@
 name: Fly Deploy
 
+# Deploys main to Fly only after the Tests workflow passed on the same commit.
+# - Automatic: starts when a Tests run on a push to main completes. It deploys
+#   only when that run succeeded.
+# - Manual: run this workflow from the Actions tab on main. It deploys the
+#   main commit only when a Tests run on a push of that commit succeeded.
+
 on:
-  push:
+  workflow_run:
+    workflows:
+      - Tests
+    types:
+      - completed
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   deploy:
     name: Deploy app
+    # A pull request from a fork can use a branch named main, so the
+    # automatic path accepts only a push run in this repository.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     concurrency: deploy-group
+    env:
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
-      - uses: superfly/flyctl-actions/setup-flyctl@master
-      - run: flyctl deploy --remote-only --app vans-mcp-server --ha=false
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+
+      # The job condition already checks the automatic path. This step is the
+      # gate for a manual run, and it is one more check for the automatic path.
+      - name: Check that Tests passed on this commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed_runs=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/tests.yml/runs?head_sha=${DEPLOY_SHA}&event=push&status=success" --jq '.total_count')
+          if [ "$passed_runs" -eq 0 ]; then
+            echo "::error::No successful Tests run on a push of ${DEPLOY_SHA}. Nothing deploys. If Tests is still in progress, wait for it to pass, then run this workflow again."
+            exit 1
+          fi
+          echo "Tests passed on ${DEPLOY_SHA}."
+
+      # Two pushes can finish their Tests runs in the other order. Deploy only
+      # the commit at the tip of main, so an older commit never replaces a newer one.
+      - name: Check that this commit is still the tip of main
+        id: tip
+        shell: bash
+        run: |
+          tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$tip" != "$DEPLOY_SHA" ]; then
+            echo "::notice::main is now at ${tip}. This run does not deploy the older commit ${DEPLOY_SHA}."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install flyctl
+        if: steps.tip.outputs.deploy == 'true'
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      # --ha=false keeps one machine: the Device relay holds its connections in memory (ADR 0005).
+      - name: Deploy to Fly
+        if: steps.tip.outputs.deploy == 'true'
+        run: flyctl deploy --remote-only --app vans-mcp-server --ha=false
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
