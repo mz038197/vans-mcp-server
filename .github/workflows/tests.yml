@@ -1,3 +1,5 @@
+# fly-deploy.yml finds this workflow by this name and by the file name tests.yml.
+# If you change either one, change fly-deploy.yml too.
 name: Tests
 
 # Runs the test suite on every pull request and on every push to main.
