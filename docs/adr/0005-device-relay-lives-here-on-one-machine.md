@@ -1,6 +1,6 @@
 # The Device relay lives in this service, which therefore runs on one machine
 
-Status: implemented on 2026-12-01. Proposed and settled with the owner on 2026-12-01. The wire protocol is in docs/device-relay-protocol.md.
+Status: implemented on 2026-12-01. Proposed and settled with the owner on 2026-12-01. The wire protocol is in docs/device-relay-protocol.md. ADR 0007 (draft) adds two Local Tools that only listed accounts get.
 
 MiTAC Agent Builder calls this service's MCP tools from the cloud, and it cannot reach a student's computer. A student's VansPod opens a WebSocket to this service when the student turns on Local Tool Access (VansPod ADR 0013), and this service forwards each Local Tool call to that student's Device. The relay lives here because the tool call already arrives here. A Device connection lives in one process's memory, so a call that reaches a second machine would not find it. This service therefore runs on exactly one Fly machine, and a class of a few dozen students fits on it.
 
