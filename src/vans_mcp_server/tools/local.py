@@ -1,14 +1,24 @@
-"""The five Local Tools. This service never runs them; it forwards them to a Device (ADR 0005)."""
+"""The Local Tools. This service never runs them; it forwards them to a Device (ADR 0005).
+
+list_my_tools and use_my_tool are only for the accounts on a list (ADR 0007).
+"""
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Annotated, Any, Callable
 
 from fastmcp import FastMCP
+from fastmcp.server.auth import AuthContext
+from pydantic import Field, WithJsonSchema
 
 from vans_mcp_server.device_relay import DeviceRelay, Owner
+from vans_mcp_server.my_tools_testers import MyToolsTesters
 from vans_mcp_server.tools.answers import to_json
 from vans_mcp_server.usage import timed_tool
+
+# What the agent reads about a value that this service does not check (ADR 0007).
+AsText = Annotated[Any, WithJsonSchema({"type": "string"})]
+AsObject = Annotated[Any, WithJsonSchema({"type": "object", "additionalProperties": True})]
 
 
 def register_local_tools(
@@ -17,6 +27,7 @@ def register_local_tools(
     *,
     owner: Callable[[], Owner | None],
     record: Callable[[str, bool, int, str | None], None],
+    my_tools_testers: MyToolsTesters,
 ) -> None:
     """Add the Local Tools to ``mcp``. ``owner`` reads the caller from the request."""
 
@@ -162,3 +173,71 @@ def register_local_tools(
                 one computer is connected; required when there are two or more.
         """
         return await run("bash", {"command": command}, device)
+
+    def for_testers(_context: AuthContext) -> bool:
+        # FastMCP asks this on each request. When it is False, the tool is not in
+        # tools/list, and a call gets "Unknown tool".
+        return my_tools_testers.include(owner())
+
+    @mcp.tool(
+        name="list_my_tools",
+        auth=for_testers,
+        annotations={
+            "title": "List the tools the student made (My Tools)",
+            "readOnlyHint": True,
+            "idempotentHint": True,
+            **common,
+        },
+    )
+    async def list_my_tools(device: str | None = None) -> str:
+        """List My Tools (我的工具): the tools that the student made in their own VCStage
+        project, for example 登記點心 (order_snack). Call this first, before use_my_tool.
+        Each tool has its English tool_name, its Chinese title, its purpose, its values
+        (the name, the Chinese label, the type, and whether it is required), and usable.
+        Do not use a tool whose usable is false: tell the student its file, line and
+        reason. Read result.ok: when it is false, the call failed, and result.message
+        says why.
+
+        Args:
+            device: The computer name from local_status. May be omitted when exactly
+                one computer is connected; required when there are two or more.
+        """
+        return await run("list_my_tools", {}, device)
+
+    @mcp.tool(
+        name="use_my_tool",
+        auth=for_testers,
+        annotations={
+            "title": "Use a tool the student made (student approves)",
+            "readOnlyHint": False,
+            "idempotentHint": False,
+            "destructiveHint": True,
+            "openWorldHint": True,
+        },
+    )
+    async def use_my_tool(
+        tool_name: AsText,
+        values: AsObject = Field(default_factory=dict),
+        device: str | None = None,
+    ) -> str:
+        """Use one of My Tools (我的工具), a tool that the student made in their own VCStage
+        project. Call list_my_tools first, and take the tool_name and the value names
+        from it. When a required value is missing, ask the user; do not make it up.
+        The student must approve the call on their computer first (VansPod approves it
+        for them during Auto Approval). A denial or an approval time-out means the tool
+        did not run. Read result.ok: when it is false, the tool failed, so do not say
+        that it is done. When a call fails, do not try again by yourself: the tool may
+        have done a part of its work. Tell the user what result.message or message
+        says, and let the user decide.
+
+        Args:
+            tool_name: The English tool_name from list_my_tools, for example order_snack.
+            values: An object with the English value names from list_my_tools, for
+                example {"name": "小明", "snack": "雞蛋糕"}. May be omitted when the
+                tool has no values.
+            device: The computer name from local_status. May be omitted when exactly
+                one computer is connected; required when there are two or more.
+        """
+        return await run(
+            "use_my_tool", {"tool_name": tool_name, "values": values}, device
+        )

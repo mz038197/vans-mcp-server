@@ -1,6 +1,6 @@
 # Device relay wire protocol
 
-This is the contract between VansPod (the Device) and vans-mcp-server (the relay). ADR 0005 records the design. VansPod ADR 0013 records the Device side. The code is `src/vans_mcp_server/device_relay.py` and `src/vans_mcp_server/tools/local.py`.
+This is the contract between VansPod (the Device) and vans-mcp-server (the relay). ADR 0005 records the design, and ADR 0007 records `list_my_tools` and `use_my_tool`. VansPod ADR 0013 and ADR 0019 record the Device side. The code is `src/vans_mcp_server/device_relay.py` and `src/vans_mcp_server/tools/local.py`.
 
 ## Entry
 
@@ -73,6 +73,8 @@ Tools and arguments (the server removes the agent's `device` argument before it 
 | `write_file` | `{"path": "src/main.py", "content": "..."}` | Yes |
 | `bash` | `{"command": "python main.py"}` | Yes |
 | `save_image` | `{"data": "<base64>", "mime_type": "image/png", "file_name": "image-20261201-101500.png"}` | Yes |
+| `list_my_tools` | `{}` | No |
+| `use_my_tool` | `{"tool_name": "order_snack", "values": {"name": "小明", "snack": "雞蛋糕"}}` | Yes, after VCStage accepts the tool name and the values |
 
 The `path` of `list_files`, `read_file` and `write_file` can be any path on the computer (VansPod ADR 0016). A relative path starts at the Project Folder. The Device accepts `C:\...`, `C:/...`, `/c/...` and `~/...`.
 
@@ -105,6 +107,29 @@ Success reply:
 
 Failure replies use the error codes in section 3 (for example `denied`, `approval_timeout`, `no_project_folder`, `invalid_arguments` for bad base64, or `failed`).
 
+### `list_my_tools` and `use_my_tool`
+
+These two calls are about My Tools: the tools that a student made in their own VCStage project (ADR 0007). The Device passes them to the VCStage of the Project Folder. The rules for the route and for the `device` argument are the same as for `read_file`.
+
+The server sends these calls only for the accounts in its setting `MY_TOOLS_TESTERS`. For all other accounts, the two tools do not exist. A Device does not know this setting.
+
+Arguments of `use_my_tool`:
+
+| Field | Value |
+|---|---|
+| `tool_name` | The English name of the student's tool. |
+| `values` | An object with the English value names. It is `{}` when the agent does not give it. |
+
+The server refuses a call with no `tool_name`. It does not check the two fields in another way. They can have a wrong type, for example `values` as a string. VCStage checks them and answers.
+
+When VCStage answers, the Device replies with `ok: true` and puts the answer in `result` without change. This is also true when the answer says `ok: false`, for example for a tool that does not exist or that fails:
+
+```json
+{"type": "result", "id": "6f1c0e...", "ok": true, "result": {"ok": false, "error": "tool_not_found", "message": "...", "tools": [{"tool_name": "order_snack", "title": "登記點心"}]}}
+```
+
+The Device uses `ok: false` when it has no answer of VCStage to pass on, for example `vcstage_not_running`, `denied`, `approval_timeout` or `failed`. The server passes on only `error` and `message` of such a reply.
+
 For `local_status`, the server sends the call to every Device of the owner at the same time.
 
 ## 3. Replies from the Device
@@ -133,6 +158,7 @@ Error codes that the Device uses (the server passes them on without change):
 | `not_found` | The file or folder does not exist. |
 | `invalid_arguments` | An argument is missing or has the wrong type. |
 | `unknown_tool` | The Device does not know `tool`. |
+| `vcstage_not_running` | Only for `list_my_tools` and `use_my_tool`: the Device cannot reach the VCStage of the Project Folder, or its reply is not a valid answer. |
 | `failed` | Any other failure. Put the details in `message`. |
 
 A `bash` command that runs and exits with a non-zero code is a success (`ok: true`), with the exit code and output in `result`. A `bash` command that stops at the 60-second limit is also a success, with a field in `result` that says so.
