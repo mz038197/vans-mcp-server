@@ -1,6 +1,6 @@
 # Two shared tools reach every student's My Tools, off by default
 
-Status: draft (Jira VC-333), 2026-12-20. Amends ADR 0005: the two new Local Tools are offered only to the accounts on a list. vcstage ADR 0006 and VansPod ADR 0019 record the other two parts of the path.
+Status: accepted on 2026-12-20. Vans agreed to the design in a comment on Jira VC-333. Amends ADR 0005: the two new Local Tools are offered only to the accounts on a list. vcstage ADR 0006 and VansPod ADR 0019 record the other two parts of the path.
 
 Each student makes different tools in a VCStage project. The students of a class share one MCP server in Agent Builder, and a tool here is fixed in the code. So this service adds two Local Tools that are the same for everybody, and the student's own computer answers what the real tools are.
 
