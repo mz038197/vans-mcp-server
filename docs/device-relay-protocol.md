@@ -132,8 +132,12 @@ The Device uses `ok: false` when it has no answer of VCStage to pass on, for exa
 
 For a call that did not get a valid answer of VCStage, the error tells if the student's tool can have run:
 
-- `vcstage_not_running`: it is sure that the tool did not run. There is no connection note of VCStage, the Device cannot connect, VCStage refuses the code of the Device, or the answer to the list or to `/check` is not valid or is too late.
-- `failed`: the Device sent the request to run the tool, and then the connection was lost, the time ran out, or the answer was not valid. The tool may have done a part of its work. `message` says this, and says that the agent must not try again by itself.
+- `vcstage_not_running`: it is sure that the tool did not run. The cause is one of these:
+  - There is no connection note of VCStage.
+  - The Device cannot connect to VCStage.
+  - VCStage refuses the code of the Device.
+  - The answer to the list or to `/check` is not valid, or is too late.
+- `failed`, after the Device sent the request to run the tool: the connection was lost, the time ran out, or the answer was not valid. The tool may have done a part of its work. In this case, `message` says this, and says that the agent must not try again by itself.
 
 For `local_status`, the server sends the call to every Device of the owner at the same time.
 
@@ -164,7 +168,7 @@ Error codes that the Device uses (the server passes them on without change):
 | `invalid_arguments` | An argument is missing or has the wrong type. |
 | `unknown_tool` | The Device does not know `tool`. |
 | `vcstage_not_running` | Only for `list_my_tools` and `use_my_tool`: the Device cannot use the VCStage of the Project Folder, and it is sure that the student's tool did not run. See section 2. |
-| `failed` | Any other failure. Put the details in `message`. For `use_my_tool`, the student's tool may have done a part of its work. See section 2. |
+| `failed` | Any other failure. Put the details in `message`. For `use_my_tool`, the student's tool may have done a part of its work if the Device sent the request to run it. See section 2. |
 
 A `bash` command that runs and exits with a non-zero code is a success (`ok: true`), with the exit code and output in `result`. A `bash` command that stops at the 60-second limit is also a success, with a field in `result` that says so.
 
