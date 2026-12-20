@@ -9,6 +9,8 @@ from typing import Annotated, Any, Callable
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import AuthContext
+from fastmcp.tools import Tool
+from mcp.types import ToolAnnotations
 from pydantic import Field, WithJsonSchema
 
 from vans_mcp_server.device_relay import DeviceRelay, Owner
@@ -19,6 +21,9 @@ from vans_mcp_server.usage import timed_tool
 # What the agent reads about a value that this service does not check (ADR 0007).
 AsText = Annotated[Any, WithJsonSchema({"type": "string"})]
 AsObject = Annotated[Any, WithJsonSchema({"type": "object", "additionalProperties": True})]
+
+# The agent did not give the argument. None is not the same: the agent can send null.
+NOT_GIVEN = object()
 
 
 def register_local_tools(
@@ -204,19 +209,8 @@ def register_local_tools(
         """
         return await run("list_my_tools", {}, device)
 
-    @mcp.tool(
-        name="use_my_tool",
-        auth=for_testers,
-        annotations={
-            "title": "Use a tool the student made (student approves)",
-            "readOnlyHint": False,
-            "idempotentHint": False,
-            "destructiveHint": True,
-            "openWorldHint": True,
-        },
-    )
     async def use_my_tool(
-        tool_name: AsText,
+        tool_name: AsText = Field(default_factory=lambda: NOT_GIVEN),
         values: AsObject = Field(default_factory=dict),
         device: str | None = None,
     ) -> str:
@@ -238,6 +232,24 @@ def register_local_tools(
             device: The computer name from local_status. May be omitted when exactly
                 one computer is connected; required when there are two or more.
         """
-        return await run(
-            "use_my_tool", {"tool_name": tool_name, "values": values}, device
-        )
+        arguments = {"tool_name": tool_name, "values": values}
+        if tool_name is NOT_GIVEN:
+            del arguments["tool_name"]
+        return await run("use_my_tool", arguments, device)
+
+    use_my_tool_tool = Tool.from_function(
+        use_my_tool,
+        name="use_my_tool",
+        auth=for_testers,
+        annotations=ToolAnnotations(
+            title="Use a tool the student made (student approves)",
+            readOnlyHint=False,
+            idempotentHint=False,
+            destructiveHint=True,
+            openWorldHint=True,
+        ),
+    )
+    # The agent must give tool_name, so the schema says so. A call without it still
+    # goes to the Device, because VCStage answers it in Chinese (ADR 0007).
+    use_my_tool_tool.parameters["required"] = ["tool_name"]
+    mcp.add_tool(use_my_tool_tool)

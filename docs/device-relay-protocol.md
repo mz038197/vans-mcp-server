@@ -117,10 +117,10 @@ Arguments of `use_my_tool`:
 
 | Field | Value |
 |---|---|
-| `tool_name` | The English name of the student's tool. |
+| `tool_name` | The English name of the student's tool. It is missing when the agent does not give it. |
 | `values` | An object with the English value names. It is `{}` when the agent does not give it. |
 
-The server refuses a call with no `tool_name`. It does not check the two fields in another way. They can have a wrong type, for example `values` as a string. VCStage checks them and answers.
+The server does not check the two fields. `tool_name` can be missing, and both fields can have a wrong type, for example `values` as a string. The Device passes them on as they are. VCStage checks them and answers, for example with `invalid_request`.
 
 When VCStage answers, the Device replies with `ok: true` and puts the answer in `result` without change. This is also true when the answer says `ok: false`, for example for a tool that does not exist or that fails:
 
@@ -129,6 +129,11 @@ When VCStage answers, the Device replies with `ok: true` and puts the answer in 
 ```
 
 The Device uses `ok: false` when it has no answer of VCStage to pass on, for example `vcstage_not_running`, `denied`, `approval_timeout` or `failed`. The server passes on only `error` and `message` of such a reply.
+
+For a call that did not get a valid answer of VCStage, the error tells if the student's tool can have run:
+
+- `vcstage_not_running`: it is sure that the tool did not run. There is no connection note of VCStage, the Device cannot connect, VCStage refuses the code of the Device, or the answer to the list or to `/check` is not valid or is too late.
+- `failed`: the Device sent the request to run the tool, and then the connection was lost, the time ran out, or the answer was not valid. The tool may have done a part of its work. `message` says this, and says that the agent must not try again by itself.
 
 For `local_status`, the server sends the call to every Device of the owner at the same time.
 
@@ -158,8 +163,8 @@ Error codes that the Device uses (the server passes them on without change):
 | `not_found` | The file or folder does not exist. |
 | `invalid_arguments` | An argument is missing or has the wrong type. |
 | `unknown_tool` | The Device does not know `tool`. |
-| `vcstage_not_running` | Only for `list_my_tools` and `use_my_tool`: the Device cannot reach the VCStage of the Project Folder, or its reply is not a valid answer. |
-| `failed` | Any other failure. Put the details in `message`. |
+| `vcstage_not_running` | Only for `list_my_tools` and `use_my_tool`: the Device cannot use the VCStage of the Project Folder, and it is sure that the student's tool did not run. See section 2. |
+| `failed` | Any other failure. Put the details in `message`. For `use_my_tool`, the student's tool may have done a part of its work. See section 2. |
 
 A `bash` command that runs and exits with a non-zero code is a success (`ok: true`), with the exit code and output in `result`. A `bash` command that stops at the 60-second limit is also a success, with a field in `result` that says so.
 

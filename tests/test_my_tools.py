@@ -6,6 +6,7 @@ The fake Device and the Key Check answers are the ones from the relay tests.
 from __future__ import annotations
 
 import importlib
+import logging
 from contextlib import ExitStack
 
 import httpx
@@ -137,6 +138,10 @@ def test_the_error_vcstage_not_running_is_passed_on(portal, connect):
         ({"tool_name": 5, "values": "小明"}, None),
         ({"tool_name": "", "values": None}, None),
         ({"tool_name": "show_orders"}, {"tool_name": "show_orders", "values": {}}),
+        ({"tool_name": None, "values": {}}, None),
+        # VCStage must see that the name is missing, to say so in Chinese.
+        ({"values": {"name": "小明"}}, None),
+        ({}, {"values": {}}),
     ],
 )
 def test_the_tool_name_and_the_values_are_not_checked_here(
@@ -149,6 +154,19 @@ def test_the_tool_name_and_the_values_are_not_checked_here(
 
     [call] = device.seen
     assert call["arguments"] == (forwarded or sent)
+
+
+def test_a_call_without_a_tool_name_does_not_log_the_values(
+    portal, connect, caplog, monkeypatch
+):
+    client = portal("classroom:1234")
+    connect(client, ALICE, answer=worked)
+    # FastMCP does not pass its log on to the root logger, where caplog listens.
+    monkeypatch.setattr(logging.getLogger("fastmcp"), "propagate", True)
+
+    call_tool_result(client, ALICE, "use_my_tool", {"values": {"name": "PRIVATE-1"}})
+
+    assert "PRIVATE-1" not in caplog.text
 
 
 @pytest.mark.parametrize(
