@@ -137,7 +137,7 @@ For a call that did not get a valid answer of VCStage, the error tells if the st
   - The Device cannot connect to VCStage.
   - VCStage refuses the code of the Device.
   - The answer to the list or to `/check` is not valid, or is too late.
-- `failed`, after the Device sent the request to run the tool: the connection was lost, the time ran out, or the answer was not valid. The tool may have done a part of its work. In this case, `message` says this, and says that the agent must not try again by itself.
+- `failed`, after the Device sent the request to run the tool: the connection was lost, the time ran out, or the answer was not valid. The tool may have done a part of its work. In this case, `message` says this, and says that the agent must not try again by itself. When VCStage refuses the code, the error is `vcstage_not_running`.
 
 For `local_status`, the server sends the call to every Device of the owner at the same time.
 
