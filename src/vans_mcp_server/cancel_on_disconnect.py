@@ -3,7 +3,8 @@
 The platform calls a tool with one HTTP POST, and the answer goes back on that POST.
 When the POST ends before the answer, the MCP library lets the tool go on. Then a
 Local Tool Approval stays open on the student's computer, and a second try of the
-agent makes a second one. So this module cancels the tool.
+agent makes a second one. So this module cancels the tool. A tool that runs in a
+thread still completes the work that it started.
 
 A POST ends early when the platform closes the MCP session (DELETE) or when the TCP
 connection drops. For ``notifications/cancelled``, the MCP library cancels the tool

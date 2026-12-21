@@ -1900,8 +1900,8 @@ async def device_entry(websocket: WebSocket) -> None:
     await device_relay.serve(websocket, auth.authenticate)
 
 
-# Mount prefix /mcp is the public path; http_app path="/" avoids double-prefixing.
 mcp.add_middleware(CancelToolWithPost())
+# Mount prefix /mcp is the public path; http_app path="/" avoids double-prefixing.
 mcp_app = mcp.http_app(path="/")
 mcp_app.add_middleware(PostEndMiddleware)
 for mw in reversed(api_key_http_middleware(auth)):
