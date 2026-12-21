@@ -74,8 +74,8 @@ class MyToolsLists:
         )
         return entries
 
-    def last_lists(self, owner: Owner) -> list[LastList]:
-        """Each last list of ``owner``. It asks no computer.
+    def last_lists(self, owner: Owner | None) -> list[LastList]:
+        """Each last list of ``owner`` (None: no lists). It asks no computer.
 
         The connected computers come first, and then the newest answer.
         """
