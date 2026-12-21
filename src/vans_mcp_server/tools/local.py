@@ -5,6 +5,7 @@ list_my_tools and use_my_tool are only for the accounts on a list (ADR 0007).
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Any, Awaitable, Callable
 
 from fastmcp import FastMCP
@@ -39,6 +40,9 @@ async def answer_and_record(
         with timer:
             answer = await call
         return to_json(answer)
+    except asyncio.CancelledError:
+        answer = {"error": "cancelled"}
+        raise
     finally:
         ok = answer.get("ok") is True
         record(usage_name, ok, timer.latency_ms, None if ok else str(answer.get("error")))

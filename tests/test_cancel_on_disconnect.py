@@ -18,6 +18,7 @@ import pytest
 import uvicorn
 import websockets
 from sse_starlette.sse import AppStatus
+from test_cloud_tools import UsageSpy
 from test_device_relay import ACCEPT, ALICE, INITIALIZE, _router, _rpc_result
 
 from vans_mcp_server.key_check import KeyCheckClient
@@ -268,3 +269,20 @@ async def test_an_answered_tool_gets_no_cancel(platform, computer):
     await session.end_session(allowed, 7)
     await asyncio.sleep(QUIET_SECONDS)
     assert computer.cancelled == []
+
+
+@every_way
+async def test_a_cancelled_tool_is_recorded_as_cancelled(platform, computer, stop):
+    app_module = importlib.import_module("vans_mcp_server.app")
+    app_module.usage = UsageSpy()
+    session = await platform()
+    waiting = asyncio.create_task(session.write_file("a.txt", 7))
+    await computer.question("a.txt")
+
+    await stop(session, waiting, 7)
+    await computer.until(lambda: computer.cancelled)
+    await ended(waiting)
+
+    [row] = app_module.usage.rows
+    assert row["success"] is False
+    assert row["error_type"] == "cancelled"
