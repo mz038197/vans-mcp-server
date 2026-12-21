@@ -200,7 +200,15 @@ The server waits 300 seconds for a reply to a call of the agent. (For a call wit
 {"type": "cancel", "id": "6f1c0e..."}
 ```
 
-The Device should remove an approval that waits for that `id`, or stop the work if it can. A reply after `cancel` is ignored.
+The server also sends `cancel` when the platform stops waiting before the Device replies. Then no agent gets an answer. The platform can stop in three ways:
+
+- It closes the MCP session (`DELETE`). This cancels all calls in flight of that session.
+- The TCP connection of the tool call drops. This cancels only that call.
+- It sends `notifications/cancelled` for the tool call. This cancels only that call.
+
+Other calls of the same student go on. The server sends no `cancel` for a call that did not go out to the Device yet.
+
+The Device should remove an approval that waits for that `id`, or stop the work if it can. A reply after `cancel` is ignored. If the student already approved the call, the work can be complete when `cancel` arrives. The agent does not get that result.
 
 ## 5. What the agent gets
 

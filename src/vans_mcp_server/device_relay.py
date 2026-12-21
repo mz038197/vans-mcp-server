@@ -240,6 +240,14 @@ class DeviceRelay:
                 "device_timeout",
                 TIMEOUT_MESSAGE.format(name=device.name, seconds=seconds),
             )
+        except asyncio.CancelledError:
+            # Nobody waits for the answer. This task is cancelled, so it cannot send by
+            # itself: a task of the connection tells the Device.
+            if sent and not device.closed:
+                device.start_task(
+                    self._send_quietly(device, {"type": "cancel", "id": call_id})
+                )
+            raise
         except (WebSocketDisconnect, RuntimeError, ConnectionError):
             return _failed(
                 device, "device_disconnected", DISCONNECTED_MESSAGE.format(name=device.name)

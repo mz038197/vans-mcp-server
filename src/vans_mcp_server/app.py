@@ -27,6 +27,7 @@ from vans_mcp_server.auth import (
     protected_resource_metadata_path,
 )
 from vans_mcp_server import legal
+from vans_mcp_server.cancel_on_disconnect import CancelToolWithPost, PostEndMiddleware
 from vans_mcp_server.database import warn_if_router_database_url
 from vans_mcp_server.device_relay import DeviceRelay, owner_from_claims
 from vans_mcp_server.errors import ToolArgumentError
@@ -1899,8 +1900,10 @@ async def device_entry(websocket: WebSocket) -> None:
     await device_relay.serve(websocket, auth.authenticate)
 
 
+mcp.add_middleware(CancelToolWithPost())
 # Mount prefix /mcp is the public path; http_app path="/" avoids double-prefixing.
 mcp_app = mcp.http_app(path="/")
+mcp_app.add_middleware(PostEndMiddleware)
 for mw in reversed(api_key_http_middleware(auth)):
     # Starlette add_middleware: last added runs first on the request.
     mcp_app.add_middleware(mw.cls, *mw.args, **mw.kwargs)
