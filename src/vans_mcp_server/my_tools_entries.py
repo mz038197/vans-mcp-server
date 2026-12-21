@@ -48,6 +48,33 @@ def entries_from_answer(answer: Any) -> list[ListedEntry]:
     return entries
 
 
+# This service does not know the tools after these of one computer (ADR 0007).
+MAX_KNOWN_TOOLS = 200
+# A model does not accept a longer name, so no call can have one.
+_MAX_KNOWN_NAME = 64
+
+
+def known_tool_names(answer: Any) -> frozenset[str] | None:
+    """The names, without the prefix, of the first 200 tools, also those not on the list.
+
+    None when ``answer`` is not a list of tools, for example an error.
+    """
+    if not isinstance(answer, dict) or answer.get("ok") is not True:
+        return None
+    tools = answer.get("tools")
+    if not isinstance(tools, list):
+        return None
+    names = set()
+    for tool in tools[:MAX_KNOWN_TOOLS]:
+        try:
+            name = _text(tool["tool_name"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if len(name) <= _MAX_KNOWN_NAME:
+            names.add(name)
+    return frozenset(names)
+
+
 def _entry(tool: dict[str, Any]) -> ListedEntry:
     parts = [f"學生自己做的工具：{_text(tool['title'])}", _text(tool["purpose"]), RULES]
     return ListedEntry(
