@@ -65,7 +65,7 @@ class _ListedMyTools(Provider):
     ) -> None:
         super().__init__()
         self._relay = relay
-        self._lists = MyToolsLists(relay)
+        self._lists = MyToolsLists(relay, accounts)
         self._owner = owner
         self._record = record
         self._accounts = accounts

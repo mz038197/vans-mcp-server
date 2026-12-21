@@ -5,6 +5,7 @@ The fake Device answers list_my_tools as VCStage does (vcstage, shell/my_tools.p
 
 from __future__ import annotations
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import fastmcp
@@ -68,6 +69,18 @@ def vcstage(*tools: dict):
         return {"ok": True, "result": {"ok": True, "result": message["arguments"]}}
 
     return answer
+
+
+def forget_the_question_on_connect(*devices) -> None:
+    """The service asks each new Device for its list one time. Leave it out of ``seen``."""
+    for device in devices:
+        deadline = time.monotonic() + 5
+        while not device.seen:
+            assert time.monotonic() < deadline, "no question on connect"
+            time.sleep(0.005)
+        [question] = device.seen
+        assert question["tool"] == "list_my_tools"
+        device.seen.clear()
 
 
 def my_tools(tools: list[dict]) -> dict[str, dict]:
@@ -363,6 +376,7 @@ def test_a_call_reaches_the_device_without_the_prefix_and_without_a_list(
 ):
     client = direct("classroom:1234")
     device = connect(client, ALICE, answer=vcstage(ORDER_SNACK))
+    forget_the_question_on_connect(device)
     # VCStage checks the values, so a wrong type and an unknown value go through.
     values = {"name": 5, "device": "小明"}
 
@@ -381,6 +395,7 @@ def test_a_call_reaches_the_device_without_the_prefix_and_without_a_list(
 def test_only_one_prefix_is_removed(direct, connect):  # noqa: F811
     client = direct("classroom:1234")
     device = connect(client, ALICE, answer=vcstage())
+    forget_the_question_on_connect(device)
 
     call_tool(client, ALICE, "my_my_notes")
 
@@ -403,6 +418,7 @@ def test_a_call_of_another_name_sends_nothing_to_the_device(
 ):
     client = direct("classroom:1234")
     device = connect(client, ALICE, answer=vcstage(ORDER_SNACK))
+    forget_the_question_on_connect(device)
     sdk_memory = client.app_module.mcp._mcp_server._tool_cache
 
     sdk_memory.clear()
@@ -508,6 +524,7 @@ def test_another_class_session_of_the_same_student_gets_nothing(
 ):
     client = direct("classroom:1234")
     device = connect(client, ALICE, answer=vcstage(ORDER_SNACK))
+    forget_the_question_on_connect(device)
 
     assert my_tools(tool_list(client, ALICE_LAST_WEEK, "/mcp/")) == {}
     assert call_tool(client, ALICE_LAST_WEEK, "my_order_snack")["error"] == "no_device"
