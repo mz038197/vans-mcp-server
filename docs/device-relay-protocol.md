@@ -1,6 +1,6 @@
 # Device relay wire protocol
 
-This is the contract between VansPod (the Device) and vans-mcp-server (the relay). ADR 0005 records the design, and ADR 0007 records `list_my_tools` and `use_my_tool`. VansPod ADR 0013 and ADR 0019 record the Device side. The code is `src/vans_mcp_server/device_relay.py` and `src/vans_mcp_server/tools/local.py`.
+This is the contract between VansPod (the Device) and vans-mcp-server (the relay). ADR 0005 records the design, and ADR 0007 records `list_my_tools`, `use_my_tool` and the Listed My Tools. **The parts about Listed My Tools and `list_refresh` are not built yet.** VansPod ADR 0013 and ADR 0019 record the Device side. The code is `src/vans_mcp_server/device_relay.py` and `src/vans_mcp_server/tools/local.py`.
 
 ## Entry
 
@@ -111,7 +111,25 @@ Failure replies use the error codes in section 3 (for example `denied`, `approva
 
 These two calls are about My Tools: the tools that a student made in their own VCStage project (ADR 0007). The Device passes them to the VCStage of the Project Folder. The rules for the route and for the `device` argument are the same as for `read_file`.
 
-The server sends these calls only for the accounts in its setting `MY_TOOLS_TESTERS`. For all other accounts, the two tools do not exist. A Device does not know this setting.
+The server sends these calls for the accounts in its setting `MY_TOOLS_TESTERS`. For all other accounts, the two tools do not exist. A Device does not know this setting.
+
+Not built yet: the server also sends these calls for the accounts in its setting `MY_TOOLS_DIRECT`:
+
+- When the agent calls a Listed My Tool, for example `my_order_snack`, the Device gets a normal `use_my_tool` call with `tool_name` `order_snack`.
+- When the server reads the list by itself, the Device gets `list_my_tools` with the mark `list_refresh`. The server does this when the platform asks for the tool list, and one time when the Device connects.
+
+```json
+{"type": "call", "id": "6f1c0e...", "tool": "list_my_tools", "arguments": {}, "list_refresh": true}
+```
+
+Rules for `list_refresh`:
+
+- The mark is next to `arguments`, not in it. So an agent cannot set it.
+- The Device answers the call in the normal way. It only leaves the call out of the Remote Agent Log, also when the call fails.
+- The Device uses the mark only when `tool` is `list_my_tools` and the mark is `true`. It ignores the mark on each other call, so a `use_my_tool` call is always in the log.
+- The server never sets the mark when the agent calls `list_my_tools`.
+- An older Device ignores the mark and logs the call.
+- The server waits 12 seconds for this answer, not 300. Then it sends `cancel`. No agent waits for this call, so there is no `device_timeout` answer.
 
 Arguments of `use_my_tool`:
 
@@ -223,6 +241,9 @@ Errors that the server makes itself:
 | `unknown_device` | No Device of the caller has the name in `device`. | `devices`: the names |
 | `device_disconnected` | The Device closed while the call was in flight. It is not known if the work was done. | `device` |
 | `device_timeout` | No reply in 300 seconds. The server sent `cancel`. | `device` |
+| `my_tool_device_offline` (not built yet) | Only for a Listed My Tool: only computers that are not connected have this tool. Nothing ran. `message` names the computer and says how to open VansPod and VCStage there. | `devices`: the names |
+| `my_tool_not_on_list` (not built yet) | Only for a Listed My Tool: two or more computers are connected, and no last list has this tool. Nothing ran. `message` says to read the tool list again. | `devices`: the names |
+| `my_tool_on_several_devices` (not built yet) | Only for a Listed My Tool: two or more connected computers have this tool. Nothing ran. `message` asks the student to leave only one of them connected. | `devices`: the names |
 
 ## 6. One machine
 

@@ -21,8 +21,12 @@ A tool that runs on the student's own computer. This service receives the call f
 _Avoid_: a run on this server, a tunnel to the student's computer, a Device of another student or another Class Session
 
 **My Tool** (我的工具):
-One tool that a student made in their own VCStage project, for example 登記點心. This service does not know which ones exist: the Local Tools `list_my_tools` and `use_my_tool` ask the student's computer.
-_Avoid_: Local Tool (My Tools are behind two of them), a tool in this service's tool list
+One tool that a student made in their own VCStage project, for example 登記點心. It runs only on the student's computer. An agent uses it through the Local Tools `list_my_tools` and `use_my_tool`, or as a Listed My Tool.
+_Avoid_: Local Tool (My Tools are behind two of them), a tool that this service runs
+
+**Listed My Tool** (清單上的我的工具):
+One My Tool that is its own entry in this service's tool list, with the purpose and the values that the student wrote. This service shows it only to its Owner.
+_Avoid_: a copy of the tool in the cloud, a tool for the whole class, a second kind of My Tool
 
 **Owner**:
 Whose Devices and calls these are: the student id and the Class Session id that the Key Check answers for a key. A call reaches a Device only when both have the same Owner. A Personal API Key has an Owner without a Class Session.
