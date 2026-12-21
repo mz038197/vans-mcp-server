@@ -21,6 +21,7 @@ from pydantic import PrivateAttr
 from vans_mcp_server.device_relay import DeviceRelay, Owner
 from vans_mcp_server.my_tools_entries import PREFIX
 from vans_mcp_server.my_tools_lists import MyToolsLists
+from vans_mcp_server.my_tools_routing import use_listed_my_tool
 from vans_mcp_server.my_tools_testers import MyToolsTesters
 from vans_mcp_server.tools.local import Record, answer_and_record
 
@@ -104,9 +105,8 @@ class _ListedMyTools(Provider):
         return tool
 
     async def _use(self, tool_name: str, values: dict[str, Any]) -> str:
-        arguments = {"tool_name": tool_name, "values": values}
         return await answer_and_record(
-            self._relay.call(self._owner(), "use_my_tool", arguments),
+            use_listed_my_tool(self._relay, self._lists, self._owner(), tool_name, values),
             self._record,
             USAGE_NAME,
         )

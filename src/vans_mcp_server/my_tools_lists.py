@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, replace
 from vans_mcp_server.device_relay import Device, DeviceRelay, Owner
 from vans_mcp_server.my_tools_entries import (
     MOST_KNOWN_TOOLS,
+    PREFIX,
     ListedEntry,
     entries_from_answer,
     first_entries,
@@ -63,7 +64,7 @@ class MyToolsLists:
         started = clock.now()
         fresh = await self._refresh(owner)
         last_lists = self.last_lists(owner)
-        entries = first_entries(entry for last in last_lists for entry in last.entries)
+        entries = _merged(last_lists)
         logger.info(
             "tools/list user=%s my_tools=%d ms=%d last_list=%s",
             owner.user_id,
@@ -74,7 +75,10 @@ class MyToolsLists:
         return entries
 
     def last_lists(self, owner: Owner) -> list[LastList]:
-        """Each last list of ``owner``, by computer name. It asks no computer."""
+        """Each last list of ``owner``. It asks no computer.
+
+        The connected computers come first, and then the newest answer.
+        """
         self._drop_expired()
         connected = self._relay.connected(owner)
         return sorted(
@@ -83,7 +87,7 @@ class MyToolsLists:
                 for (its_owner, _name), last in self._last.items()
                 if its_owner == owner
             ),
-            key=lambda last: last.device,
+            key=lambda last: (not last.connected, -last.answered_at, last.device),
         )
 
     async def _refresh(self, owner: Owner) -> set[str]:
@@ -169,3 +173,16 @@ class MyToolsLists:
         for key, last in list(self._last.items()):
             if now - last.answered_at >= KEEP_SECONDS:
                 del self._last[key]
+
+
+def _merged(last_lists: list[LastList]) -> list[ListedEntry]:
+    """One entry for each name, from the first computer that knows the name.
+
+    When that computer cannot list the tool, the entry of a later one is wrong for it.
+    """
+    entries: list[ListedEntry] = []
+    known: set[str] = set()
+    for last in last_lists:
+        entries += [e for e in last.entries if e.name.removeprefix(PREFIX) not in known]
+        known |= last.tool_names
+    return first_entries(entries)
