@@ -30,7 +30,11 @@ from vans_mcp_server import legal
 from vans_mcp_server.database import warn_if_router_database_url
 from vans_mcp_server.device_relay import DeviceRelay, owner_from_claims
 from vans_mcp_server.errors import ToolArgumentError
-from vans_mcp_server.my_tools_testers import MyToolsTesters
+from vans_mcp_server.my_tools_testers import (
+    LISTED_TOOLS_SETTING,
+    SHARED_TOOLS_SETTING,
+    MyToolsTesters,
+)
 from vans_mcp_server.oauth.discord_connect import DiscordConnectState
 from vans_mcp_server.oauth.google import GoogleOAuthService
 from vans_mcp_server.oauth.store import OAuthConnectionStore
@@ -44,6 +48,7 @@ from vans_mcp_server.tools import knowledge
 from vans_mcp_server.tools import tasks as tasks_tools
 from vans_mcp_server.tools import web as web_tools
 from vans_mcp_server.tools.answers import to_json
+from vans_mcp_server.tools.listed import register_listed_my_tools
 from vans_mcp_server.tools.local import register_local_tools
 from vans_mcp_server.usage import UsageLogger, timed_tool
 
@@ -90,6 +95,9 @@ mcp = FastMCP(
         "and returns it as image content; with save_to_device=true the student's "
         "computer also saves it under images/ in the Project Folder after approval."
     ),
+    # The SDK would check a student's values against the tool of another student with
+    # the same name. False, not left out: an environment variable cannot turn it on.
+    strict_input_validation=False,
 )
 
 
@@ -1875,7 +1883,14 @@ register_local_tools(
     device_relay,
     owner=lambda: owner_from_claims(_claims()),
     record=_record,
-    my_tools_testers=MyToolsTesters.from_env(),
+    my_tools_testers=MyToolsTesters.from_env(SHARED_TOOLS_SETTING),
+)
+register_listed_my_tools(
+    mcp,
+    device_relay,
+    owner=lambda: owner_from_claims(_claims()),
+    record=_record,
+    accounts=MyToolsTesters.from_env(LISTED_TOOLS_SETTING),
 )
 
 
