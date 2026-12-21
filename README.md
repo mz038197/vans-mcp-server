@@ -39,7 +39,7 @@ Keys are verified by the router's Key Check (`POST /internal/key-check`, router 
 
 `MY_TOOLS_TESTERS` lists the accounts that get `list_my_tools` and `use_my_tool`. Write each account as key kind and user id, divided by commas, for example `classroom:1234,personal:42`. When it is empty or not set, nobody gets them. For all other accounts, the tool list does not change, and a call gets "Unknown tool". An entry in another form is ignored, and startup logs a warning. The service reads the setting only at startup.
 
-`MY_TOOLS_DIRECT` lists the accounts that get the Listed My Tools. It has the same form as `MY_TOOLS_TESTERS`, and the same rules for an empty setting and a bad entry. The two settings do not change each other: an account on both gets the Listed My Tools and the two shared tools. For an account that is not on the list, this service does not ask any computer for its tools, and a call with a `my_` name gets "Unknown tool".
+`MY_TOOLS_DIRECT` lists the accounts that get the Listed My Tools. It has the same form as `MY_TOOLS_TESTERS`, and the same rules for an empty setting and a bad entry. The two settings do not change each other: an account on both gets the Listed My Tools and the two shared tools. For an account that is not on the list, this service does not ask any computer for its tools. A call of that account with a `my_` name gets "Unknown tool".
 
 ## Tests
 

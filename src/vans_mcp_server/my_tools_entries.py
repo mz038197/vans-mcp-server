@@ -1,13 +1,13 @@
 """Turn one answer of VCStage to list_my_tools into entries for the tool list (ADR 0007).
 
 This module knows nothing about Devices or MCP. The answer comes from a student's
-computer, so nothing in it is sure.
+computer, so nothing in it is sure. One text in it can have millions of characters, and
+all students wait during the work here. So cut a text or check its length first.
 """
 
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -28,7 +28,9 @@ RULES = (
     "讀回答裡的 result.ok：是 false 時表示沒有做完，不要說已完成。"
     "失敗後不要自己重試，先把 message 告訴使用者。"
 )
-_BREAKS = {"Cc", "Zl", "Zp"}  # control characters, and the line breaks of Unicode
+MOST_BLANKS = 500  # read before the first word of a text. A real text has fewer
+# Control characters, and the line breaks of Unicode, become spaces.
+_BREAKS = dict.fromkeys([*range(0x20), *range(0x7F, 0xA0), 0x2028, 0x2029], " ")
 _JSON_TYPES = {
     "text": "string",
     "integer": "integer",
@@ -97,11 +99,13 @@ def known_tool_names(answer: Any) -> frozenset[str] | None:
 
 
 def _is_known_name(name: str) -> bool:
+    if len(name) > NAME_LENGTH:
+        return False
     try:
         name.encode()  # half a character cannot be sent
     except UnicodeEncodeError:
         return False
-    return len(name) <= NAME_LENGTH
+    return True
 
 
 def _entry(tool: dict[str, Any]) -> ListedEntry:
@@ -125,6 +129,8 @@ def _entry(tool: dict[str, Any]) -> ListedEntry:
 def _why_broken(tool: dict[str, Any]) -> str:
     if type(tool["line"]) is not int:  # True is an int too
         raise TypeError("not a line number")
+    if tool["line"].bit_length() > 64:  # str() of thousands of digits is slow
+        raise ValueError("not a line number")
     file = _text(tool["file"], PLACE_LENGTH)
     place = _text(f"{file} 第 {tool['line']} 行", PLACE_LENGTH)
     return f"現在不能用：{place}：{_text(tool['reason'], REASON_LENGTH)}"
@@ -153,16 +159,16 @@ def _parameters(values: list[dict[str, Any]]) -> dict[str, Any]:
 
 def _name(prefix: str, name: str) -> str:
     """A name that each model accepts. One wrong name could stop all tools of the agent."""
-    listed = prefix + name
-    if not re.fullmatch(r"[A-Za-z0-9_]+", name) or len(listed) > NAME_LENGTH:
+    too_long = len(prefix) + len(name) > NAME_LENGTH
+    if too_long or not re.fullmatch(r"[A-Za-z0-9_]+", name):
         raise ValueError("not a name for the list")
-    return listed
+    return prefix + name
 
 
 def _text(value: Any, length: int) -> str:
     """One line of at most ``length`` characters."""
     if not isinstance(value, str):
         raise TypeError("not a text")
-    value.encode()  # half a character cannot be sent, and would stop the whole list
-    line = "".join(" " if unicodedata.category(c) in _BREAKS else c for c in value)
-    return line.strip()[:length]
+    start = value[: MOST_BLANKS + length]
+    start.encode()  # half a character cannot be sent, and would stop the whole list
+    return start.translate(_BREAKS).strip()[:length]

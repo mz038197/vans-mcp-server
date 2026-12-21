@@ -63,19 +63,19 @@ class MyToolsLists:
         clock = self._relay.clock
         started = clock.now()
         fresh = await self._refresh(owner)
-        last_lists = self.last_lists(owner)
-        entries = _merged(last_lists)
+        merged = _merged(self.last_lists(owner))
+        entries = [entry for entry, _device in merged]
         logger.info(
             "tools/list user=%s my_tools=%d ms=%d last_list=%s",
             owner.user_id,
             len(entries),
             round((clock.now() - started) * 1000),
-            "no" if fresh.issuperset(last.device for last in last_lists) else "yes",
+            "no" if fresh.issuperset(device for _entry, device in merged) else "yes",
         )
         return entries
 
-    def last_lists(self, owner: Owner) -> list[LastList]:
-        """Each last list of ``owner``. It asks no computer.
+    def last_lists(self, owner: Owner | None) -> list[LastList]:
+        """Each last list of ``owner`` (None: no lists). It asks no computer.
 
         The connected computers come first, and then the newest answer.
         """
@@ -175,14 +175,17 @@ class MyToolsLists:
                 del self._last[key]
 
 
-def _merged(last_lists: list[LastList]) -> list[ListedEntry]:
-    """One entry for each name, from the first computer that knows the name.
+def _merged(last_lists: list[LastList]) -> list[tuple[ListedEntry, str]]:
+    """One entry for each name, with its computer: the first one that knows the name.
 
     When that computer cannot list the tool, the entry of a later one is wrong for it.
     """
     entries: list[ListedEntry] = []
+    devices: dict[str, str] = {}
     known: set[str] = set()
     for last in last_lists:
-        entries += [e for e in last.entries if e.name.removeprefix(PREFIX) not in known]
+        new = [e for e in last.entries if e.name.removeprefix(PREFIX) not in known]
+        entries += new
+        devices.update((entry.name, last.device) for entry in new)
         known |= last.tool_names
-    return first_entries(entries)
+    return [(entry, devices[entry.name]) for entry in first_entries(entries)]
