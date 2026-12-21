@@ -272,7 +272,7 @@ def test_the_tools_after_the_first_200_of_a_computer_are_not_known(
 
 
 def test_the_known_names_have_the_tools_that_are_not_on_the_list():
-    # Only the route of a call shows these names, and VC-389 builds it.
+    # Through the MCP entries, a call shows only some of these names (test_my_tools_routing).
     tools = [
         "x",
         {"title": "no name"},
