@@ -43,7 +43,7 @@ CLOSE_REPLACED = 4409
 CLOSE_KEY_CHECK_UNAVAILABLE = 4503
 
 NO_DEVICE_HINT = (
-    "找不到你的電腦。請打開 VansPod，開啟「讓 Agent Builder 使用這台電腦」，"
+    "找不到你的電腦。請打開 VansPod，開啟「允許 Agent 使用這台電腦」，"
     "並用和 VansPod 同一個身分登入 Agent Builder："
     "VansPod 用暱稱，就輸入一模一樣的暱稱（大小寫要相同）；"
     "VansPod 用 Google，就用同一個 Google 帳號。"
