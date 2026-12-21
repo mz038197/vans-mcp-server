@@ -6,9 +6,18 @@ The fake Devices and the clock are the ones from the tests of the last list. The
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
-from test_device_relay import ALICE, BOB, call_tool, tool_list
+from test_device_relay import (
+    ALICE,
+    BOB,
+    KEY_ANSWERS,
+    _classroom,
+    call_tool,
+    tool_list,
+)
 from test_listed_my_tools import (
     BOTH,
     ORDER_SNACK,
@@ -311,3 +320,50 @@ def test_the_computers_of_another_student_do_not_change_the_route(
     assert used(alice) == ["order_snack", "mine"]
     assert use(client, "my_mine", key=BOB)["devices"] == ["BOB-OFF"]
     assert used(bob) == []
+
+
+def test_calls_of_several_accounts_at_the_same_time_reach_only_their_own_device(
+    start, slow, clock, monkeypatch  # noqa: F811
+):
+    students = range(9001, 9005)
+    for student in students:
+        monkeypatch.setitem(KEY_ANSWERS, f"vcr_sk_{student}", _classroom(student, 789))
+    client = start(",".join(f"classroom:{student}" for student in students))
+    devices = {
+        student: slow(client, ORDER_SNACK, name=f"PC-{student}", key=f"vcr_sk_{student}")
+        for student in students
+    }
+    # Two calls of each account on each entry, all of the same tool name.
+    calls = [
+        (student, entry, {"name": f"{student} {entry} {number}"})
+        for number in range(2)
+        for entry in ENTRIES
+        for student in students
+    ]
+
+    def run(call: tuple) -> dict:
+        student, entry, values = call
+        return call_tool(client, f"vcr_sk_{student}", "my_order_snack", values, entry=entry)
+
+    with ThreadPoolExecutor(max_workers=len(calls)) as executor:
+        try:
+            answers = executor.map(run, calls)
+            # No Device answers before each one has all its calls: they all run now.
+            frames = {
+                student: [device.next_call() for _ in range(4)]
+                for student, device in devices.items()
+            }
+            for student, device in devices.items():
+                for frame in reversed(frames[student]):
+                    device.reply(frame["id"], **vcstage()(frame))
+            answers = list(answers)
+        finally:
+            clock.stop()  # or a call without an answer would hang here
+
+    for (student, _entry, values), answer in zip(calls, answers, strict=True):
+        assert answer["device"] == f"PC-{student}"
+        assert answer["result"]["result"] == {"tool_name": "order_snack", "values": values}
+    for student, device in devices.items():
+        sent = [frame["arguments"]["values"]["name"] for frame in frames[student]]
+        assert sorted(sent) == sorted(v["name"] for s, _entry, v in calls if s == student)
+        assert device.calls.empty()
