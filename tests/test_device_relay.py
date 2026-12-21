@@ -40,7 +40,7 @@ ALICE_LAST_WEEK = "vcr_sk_alice_session_700"
 BOB = "vcr_sk_bob_session_789"
 REFUSED = "vcr_sk_refused"
 
-NO_DEVICE_HINT_PARTS = ("VansPod", "讓 Agent Builder 使用這台電腦", "暱稱", "Google 帳號")
+NO_DEVICE_HINT_PARTS = ("VansPod", "允許 Agent 使用這台電腦", "暱稱", "Google 帳號")
 
 
 def _classroom(student_id: int, class_session_id: int) -> dict:
@@ -144,6 +144,20 @@ def call_tool(
     *,
     entry: str = "/mcp/",
 ) -> dict:
+    """The answer of a tool that answers with one JSON object."""
+    result = call_tool_result(client, key, tool, arguments, entry=entry)
+    return json.loads(result["content"][0]["text"])
+
+
+def call_tool_result(
+    client: TestClient,
+    key: str,
+    tool: str,
+    arguments: dict | None = None,
+    *,
+    entry: str = "/mcp/",
+) -> dict:
+    """The whole MCP result, also when it is an error."""
     headers = {
         "Authorization": f"Bearer {key}",
         "Accept": ACCEPT,
@@ -170,8 +184,7 @@ def call_tool(
         },
     )
     assert res.status_code == 200, res.text
-    result = _rpc_result(res)["result"]
-    return json.loads(result["content"][0]["text"])
+    return _rpc_result(res)["result"]
 
 
 def list_tools(client: TestClient, key: str, entry: str) -> set[str]:

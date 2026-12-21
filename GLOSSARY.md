@@ -17,8 +17,16 @@ The complete set of Attendees on a Calendar Event. Setting it replaces the previ
 _Avoid_: Invitation (the email Google sends), delta, guest list
 
 **Local Tool**:
-A tool that runs on the student's own computer. This service receives the call from the student's agent and forwards it to that student's connected VansPod, which runs it and answers. This service never runs it itself.
+A tool that runs on the student's own computer. This service receives the call from the student's agent and forwards it to that student's connected VansPod, which runs it, or passes it to the student's VCStage for My Tools, and answers. This service never runs it itself.
 _Avoid_: a run on this server, a tunnel to the student's computer, a Device of another student or another Class Session
+
+**My Tool** (我的工具):
+One tool that a student made in their own VCStage project, for example 登記點心. It runs only on the student's computer. An agent uses it through the Local Tools `list_my_tools` and `use_my_tool`, or as a Listed My Tool.
+_Avoid_: Local Tool (My Tools are behind two of them), a tool that this service runs
+
+**Listed My Tool** (清單上的我的工具):
+One My Tool that is its own entry in this service's tool list, with the purpose and the values that the student wrote. This service shows it only to its Owner.
+_Avoid_: a copy of the tool in the cloud, a tool for the whole class, a second kind of My Tool
 
 **Owner**:
 Whose Devices and calls these are: the student id and the Class Session id that the Key Check answers for a key. A call reaches a Device only when both have the same Owner. A Personal API Key has an Owner without a Class Session.

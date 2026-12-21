@@ -14,9 +14,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable
+from typing import Any, AsyncContextManager, Awaitable, Callable, Coroutine
 
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
@@ -30,6 +31,10 @@ HELLO_TIMEOUT_SECONDS = 10.0
 # A Local Tool Approval may wait in VansPod's queue and then 2 minutes on screen;
 # bash runs up to 60 s after that. The relay gives up after this long.
 CALL_TIMEOUT_SECONDS = 300.0
+# No agent waits for the list that this service reads by itself (ADR 0007).
+LIST_REFRESH_TIMEOUT_SECONDS = 12.0
+# How long a closed connection waits for its background tasks before it stops them.
+TASK_END_SECONDS = 1.0
 MAX_DEVICE_NAME = 64
 
 CLOSE_BAD_HELLO = 4400
@@ -38,7 +43,7 @@ CLOSE_REPLACED = 4409
 CLOSE_KEY_CHECK_UNAVAILABLE = 4503
 
 NO_DEVICE_HINT = (
-    "找不到你的電腦。請打開 VansPod，開啟「讓 Agent Builder 使用這台電腦」，"
+    "找不到你的電腦。請打開 VansPod，開啟「允許 Agent 使用這台電腦」，"
     "並用和 VansPod 同一個身分登入 Agent Builder："
     "VansPod 用暱稱，就輸入一模一樣的暱稱（大小寫要相同）；"
     "VansPod 用 Google，就用同一個 Google 帳號。"
@@ -75,21 +80,58 @@ def owner_from_claims(claims: dict[str, Any]) -> Owner | None:
 
 
 @dataclass(eq=False)
-class _Device:
+class Device:
+    """One connection of a VansPod. The same computer gets a new one when it reconnects."""
+
     name: str
     owner: Owner
     websocket: WebSocket
     pending: dict[str, asyncio.Future] = field(default_factory=dict)
     closed: bool = False
+    # Set after the welcome frame, and when the connection closes. No call goes out before it.
+    welcomed: asyncio.Event = field(default_factory=asyncio.Event)
+    tasks: set[asyncio.Task] = field(default_factory=set)
+
+    def start_task(self, work: Coroutine[Any, Any, None]) -> asyncio.Task:
+        """Run ``work`` in the background. It ends with this connection at the latest."""
+        task = asyncio.create_task(work)
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+        return task
+
+    async def end_tasks(self) -> None:
+        """Let the tasks see that the connection is closed, and stop one that hangs."""
+        tasks = list(self.tasks)
+        if not tasks:
+            return
+        try:
+            await asyncio.wait(tasks, timeout=TASK_END_SECONDS)
+        finally:
+            for task in tasks:
+                task.cancel()
 
 
 Authenticate = Callable[[str], Awaitable[AccessToken | KeyRefusal]]
 
 
+class Clock:
+    """The time of the relay and of the last lists. A test puts its own clock here."""
+
+    def now(self) -> float:
+        return time.monotonic()
+
+    def timeout(self, seconds: float) -> AsyncContextManager[Any]:
+        """Raise TimeoutError in the block after ``seconds``."""
+        return asyncio.timeout(seconds)
+
+
 class DeviceRelay:
     def __init__(self, *, call_timeout: float = CALL_TIMEOUT_SECONDS) -> None:
         self.call_timeout = call_timeout
-        self._devices: dict[Owner, dict[str, _Device]] = {}
+        self.clock = Clock()
+        # Called after the welcome of each Device. It must not wait for anything.
+        self.on_connect: Callable[[Device], None] = lambda device: None
+        self._devices: dict[Owner, dict[str, Device]] = {}
 
     # --- what the Local Tools use ------------------------------------------
 
@@ -111,7 +153,7 @@ class DeviceRelay:
         self, owner: Owner | None, tool: str, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         """Forward one call to each Device of ``owner`` (used by local_status)."""
-        devices = self._owned(owner)
+        devices = self.connected(owner)
         if not devices:
             return _no_device()
         names = sorted(devices)
@@ -120,13 +162,24 @@ class DeviceRelay:
         )
         return {"ok": True, "devices": answers}
 
-    def _owned(self, owner: Owner | None) -> dict[str, _Device]:
+    async def refresh_list(self, device: Device) -> dict[str, Any]:
+        """Read My Tools for this service itself, not for an agent (ADR 0007)."""
+        return await self._forward(
+            device,
+            "list_my_tools",
+            {},
+            timeout=LIST_REFRESH_TIMEOUT_SECONDS,
+            list_refresh=True,
+        )
+
+    def connected(self, owner: Owner | None) -> dict[str, Device]:
+        """The Devices of ``owner`` that are connected now, by computer name."""
         if owner is None:
             return {}
         return dict(self._devices.get(owner, {}))
 
-    def _choose(self, owner: Owner | None, device: str | None) -> _Device | dict:
-        devices = self._owned(owner)
+    def _choose(self, owner: Owner | None, device: str | None) -> Device | dict:
+        devices = self.connected(owner)
         names = sorted(devices)
         if not devices:
             return _no_device()
@@ -152,27 +205,40 @@ class DeviceRelay:
         return devices[names[0]]
 
     async def _forward(
-        self, device: _Device, tool: str, arguments: dict[str, Any]
+        self,
+        device: Device,
+        tool: str,
+        arguments: dict[str, Any],
+        *,
+        timeout: float | None = None,
+        list_refresh: bool = False,
     ) -> dict[str, Any]:
         if device.closed:
             return _failed(
                 device, "device_disconnected", DISCONNECTED_MESSAGE.format(name=device.name)
             )
+        seconds = self.call_timeout if timeout is None else timeout
         call_id = uuid.uuid4().hex
+        frame = {"type": "call", "id": call_id, "tool": tool, "arguments": arguments}
+        if list_refresh:
+            frame["list_refresh"] = True
         reply: asyncio.Future = asyncio.get_running_loop().create_future()
         device.pending[call_id] = reply
+        sent = False
         try:
-            await device.websocket.send_json(
-                {"type": "call", "id": call_id, "tool": tool, "arguments": arguments}
-            )
-            async with asyncio.timeout(self.call_timeout):
+            async with self.clock.timeout(seconds):
+                await device.welcomed.wait()
+                if not device.closed:
+                    sent = True
+                    await device.websocket.send_json(frame)
                 message = await reply
         except TimeoutError:
-            await self._send_quietly(device, {"type": "cancel", "id": call_id})
+            if sent:
+                await self._send_quietly(device, {"type": "cancel", "id": call_id})
             return _failed(
                 device,
                 "device_timeout",
-                TIMEOUT_MESSAGE.format(name=device.name, seconds=self.call_timeout),
+                TIMEOUT_MESSAGE.format(name=device.name, seconds=seconds),
             )
         except (WebSocketDisconnect, RuntimeError, ConnectionError):
             return _failed(
@@ -186,7 +252,7 @@ class DeviceRelay:
             )
         return _answer(device, message)
 
-    async def _send_quietly(self, device: _Device, message: dict) -> None:
+    async def _send_quietly(self, device: Device, message: dict) -> None:
         try:
             await device.websocket.send_json(message)
         except _CLOSED_SOCKET_ERRORS as exc:
@@ -229,21 +295,24 @@ class DeviceRelay:
         if owner is None:
             await websocket.close(code=CLOSE_REFUSED)
             return
-        device = _Device(name=name, owner=owner, websocket=websocket)
-        await self._register(device)
-        logger.info(
-            "device %r connected for user %s session %s (key %s)",
-            name,
-            owner.user_id,
-            owner.class_session_id,
-            key_prefix(api_key),
-        )
-        await websocket.send_json({"type": "welcome", "device": name})
+        device = Device(name=name, owner=owner, websocket=websocket)
         try:
+            await self._register(device)
+            logger.info(
+                "device %r connected for user %s session %s (key %s)",
+                name,
+                owner.user_id,
+                owner.class_session_id,
+                key_prefix(api_key),
+            )
+            await websocket.send_json({"type": "welcome", "device": name})
+            device.welcomed.set()
+            self.on_connect(device)
             await self._receive_replies(device)
         finally:
             self._unregister(device)
             logger.info("device %r disconnected for user %s", name, owner.user_id)
+            await device.end_tasks()
 
     async def _read_hello(self, websocket: WebSocket) -> tuple[str, str] | None:
         try:
@@ -263,7 +332,7 @@ class DeviceRelay:
             return None
         return api_key.strip(), name
 
-    async def _register(self, device: _Device) -> None:
+    async def _register(self, device: Device) -> None:
         devices = self._devices.setdefault(device.owner, {})
         stale = devices.get(device.name)
         devices[device.name] = device
@@ -279,7 +348,7 @@ class DeviceRelay:
                     type(exc).__name__,
                 )
 
-    def _unregister(self, device: _Device) -> None:
+    def _unregister(self, device: Device) -> None:
         devices = self._devices.get(device.owner, {})
         if devices.get(device.name) is device:
             del devices[device.name]
@@ -287,13 +356,14 @@ class DeviceRelay:
                 self._devices.pop(device.owner, None)
         self._fail_pending(device)
 
-    def _fail_pending(self, device: _Device) -> None:
+    def _fail_pending(self, device: Device) -> None:
         device.closed = True
+        device.welcomed.set()
         for reply in device.pending.values():
             if not reply.done():
                 reply.set_result(None)
 
-    async def _receive_replies(self, device: _Device) -> None:
+    async def _receive_replies(self, device: Device) -> None:
         while True:
             try:
                 text = await device.websocket.receive_text()
@@ -314,7 +384,7 @@ def _no_device() -> dict[str, Any]:
     return {"ok": False, "error": "no_device", "message": NO_DEVICE_HINT}
 
 
-def _failed(device: _Device, error: str, message: str) -> dict[str, Any]:
+def _failed(device: Device, error: str, message: str) -> dict[str, Any]:
     return {
         "ok": False,
         "device": device.name,
@@ -323,7 +393,7 @@ def _failed(device: _Device, error: str, message: str) -> dict[str, Any]:
     }
 
 
-def _answer(device: _Device, message: dict[str, Any]) -> dict[str, Any]:
+def _answer(device: Device, message: dict[str, Any]) -> dict[str, Any]:
     if message.get("ok") is True:
         return {"ok": True, "device": device.name, "result": message.get("result")}
     return {
