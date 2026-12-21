@@ -21,6 +21,7 @@ PLACE_LENGTH = 100  # tools/<name>.py and the line. A real one is always shorter
 NAME_LENGTH = 64  # of a name on the list, with the prefix, and of a value name
 MOST_VALUES = 20
 MOST_ENTRIES = 20  # for one Owner, also with several computers
+MOST_KNOWN_TOOLS = 200  # of one computer. This service does not know the tools after them
 RULES = (
     "使用規則：缺少必填的值時，先問使用者，不要自己填。"
     "學生要先在自己的電腦上允許，工具才會執行。"
@@ -75,14 +76,10 @@ def first_entries(entries: Iterable[ListedEntry]) -> list[ListedEntry]:
     return ordered[:MOST_ENTRIES]
 
 
-# This service does not know the tools after these of one computer (ADR 0007).
-MAX_KNOWN_TOOLS = 200
-# A model does not accept a longer name, so no call can have one.
-_MAX_KNOWN_NAME = 64
-
-
 def known_tool_names(answer: Any) -> frozenset[str] | None:
     """The names, without the prefix, of the first 200 tools, also those not on the list.
+
+    A name longer than ``NAME_LENGTH`` is left out, because no call can have it.
 
     None when ``answer`` is not a list of tools, for example an error.
     """
@@ -91,15 +88,20 @@ def known_tool_names(answer: Any) -> frozenset[str] | None:
     tools = answer.get("tools")
     if not isinstance(tools, list):
         return None
-    names = set()
-    for tool in tools[:MAX_KNOWN_TOOLS]:
-        try:
-            name = _text(tool["tool_name"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        if len(name) <= _MAX_KNOWN_NAME:
-            names.add(name)
-    return frozenset(names)
+    names = (
+        tool.get("tool_name") for tool in tools[:MOST_KNOWN_TOOLS] if isinstance(tool, dict)
+    )
+    return frozenset(
+        name for name in names if isinstance(name, str) and _is_known_name(name)
+    )
+
+
+def _is_known_name(name: str) -> bool:
+    try:
+        name.encode()  # half a character cannot be sent
+    except UnicodeEncodeError:
+        return False
+    return len(name) <= NAME_LENGTH
 
 
 def _entry(tool: dict[str, Any]) -> ListedEntry:

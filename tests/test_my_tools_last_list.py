@@ -34,6 +34,7 @@ from test_listed_my_tools import (
     vcstage,
 )
 from test_my_tools import ENTRIES, connect, portal  # noqa: F401 (fixtures)
+from vans_mcp_server.my_tools_entries import known_tool_names
 
 HOUR = 3600.0
 LIST_WAIT = 2.0
@@ -258,7 +259,7 @@ def test_the_201st_last_list_pushes_the_oldest_one_out(
 
 
 def test_the_tools_after_the_first_200_of_a_computer_are_not_known(
-    start, slow  # noqa: F811
+    start, slow
 ):
     client = start()
     broken = [{**tool(f"b{number}"), "usable": False} for number in range(199)]
@@ -268,6 +269,25 @@ def test_the_tools_after_the_first_200_of_a_computer_are_not_known(
 
     assert "my_z_200th" in listed
     assert "my_a_201st" not in listed
+
+
+def test_the_known_names_have_the_tools_that_are_not_on_the_list():
+    # Only the route of a call shows these names, and VC-389 builds it.
+    tools = [
+        "x",
+        {"title": "no name"},
+        {**ORDER_SNACK, "tool_name": 5},
+        tool("half\ud83d"),
+        tool("n" * 65),
+        tool("登記"),
+        {**tool("broken"), "usable": False},
+        *(tool(f"t{number}") for number in range(300)),
+    ]
+
+    known = known_tool_names({"ok": True, "tools": tools})
+
+    assert known == {"登記", "broken", *(f"t{number}" for number in range(193))}
+    assert known_tool_names({"ok": True, "tools": []}) == frozenset()
 
 
 # --- one question at a time -----------------------------------------------

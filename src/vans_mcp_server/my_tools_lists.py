@@ -11,9 +11,10 @@ from dataclasses import dataclass, field, replace
 
 from vans_mcp_server.device_relay import Device, DeviceRelay, Owner
 from vans_mcp_server.my_tools_entries import (
-    MAX_KNOWN_TOOLS,
+    MOST_KNOWN_TOOLS,
     ListedEntry,
     entries_from_answer,
+    first_entries,
     known_tool_names,
 )
 from vans_mcp_server.my_tools_testers import MyToolsTesters
@@ -62,18 +63,15 @@ class MyToolsLists:
         started = clock.now()
         fresh = await self._refresh(owner)
         last_lists = self.last_lists(owner)
-        by_name: dict[str, ListedEntry] = {}
-        for last in last_lists:
-            for entry in last.entries:
-                by_name.setdefault(entry.name, entry)
+        entries = first_entries(entry for last in last_lists for entry in last.entries)
         logger.info(
             "tools/list user=%s my_tools=%d ms=%d last_list=%s",
             owner.user_id,
-            len(by_name),
+            len(entries),
             round((clock.now() - started) * 1000),
             "no" if fresh.issuperset(last.device for last in last_lists) else "yes",
         )
-        return list(by_name.values())
+        return entries
 
     def last_lists(self, owner: Owner) -> list[LastList]:
         """Each last list of ``owner``, by computer name. It asks no computer."""
@@ -144,7 +142,7 @@ class MyToolsLists:
         if tool_names is None:
             return False
         self._make_place(device)
-        known = {**result, "tools": result["tools"][:MAX_KNOWN_TOOLS]}
+        known = {**result, "tools": result["tools"][:MOST_KNOWN_TOOLS]}
         self._last[device.owner, device.name] = LastList(
             device=device.name,
             entries=tuple(entries_from_answer(known)),
