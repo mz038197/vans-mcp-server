@@ -641,17 +641,24 @@ def test_only_a_list_that_the_service_reads_has_the_mark(
 # --- the service log ------------------------------------------------------
 
 
-def test_each_list_has_one_log_line_without_the_names(
-    start, slow, clock, pool, caplog
-):
-    client = start()
-    device = slow(client, ORDER_SNACK, tool("second"))
+@pytest.fixture
+def lines(caplog):
+    """The log lines of tools/list since the last time."""
     caplog.set_level(logging.INFO, logger="vans_mcp_server")
 
-    def lines() -> list[str]:
+    def run() -> list[str]:
         found = [r.getMessage() for r in caplog.records if "tools/list" in r.getMessage()]
         caplog.clear()
         return [line for line in found if "user" in line]
+
+    return run
+
+
+def test_each_list_has_one_log_line_without_the_names(
+    start, slow, clock, pool, lines
+):
+    client = start()
+    device = slow(client, ORDER_SNACK, tool("second"))
 
     names(client, BOB)
     assert lines() == []
@@ -667,3 +674,25 @@ def test_each_list_has_one_log_line_without_the_names(
     clock.advance(2)
     listed.result(timeout=5)
     assert lines() == ["tools/list user=1234 my_tools=1 ms=2000 last_list=yes"]
+
+
+@pytest.mark.parametrize(
+    "offline, here, count, used",
+    [
+        ([tool("only_off")], [ORDER_SNACK], 2, "yes"),
+        ([ORDER_SNACK], [ORDER_SNACK], 1, "no"),
+        ([], [ORDER_SNACK], 1, "no"),
+        ([tool("z")], [tool(f"t{number:02}") for number in range(20)], 20, "no"),
+    ],
+    ids=["its own entry", "the same name", "no tools", "no place for its entry"],
+)
+def test_the_log_says_last_list_only_when_an_entry_comes_from_one(
+    start, connect, slow, lines, offline, here, count, used  # noqa: F811
+):
+    client = start()
+    slow(client, *offline, name="OFF-PC").disconnect()
+    connect(client, ALICE, "HERE", answer=vcstage(*here))
+
+    names(client)
+
+    assert lines() == [f"tools/list user=1234 my_tools={count} ms=0 last_list={used}"]
