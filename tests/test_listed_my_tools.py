@@ -6,6 +6,7 @@ The fake Device answers list_my_tools as VCStage does (vcstage, shell/my_tools.p
 from __future__ import annotations
 
 import time
+import tracemalloc
 from concurrent.futures import ThreadPoolExecutor
 
 import fastmcp
@@ -22,6 +23,7 @@ from test_device_relay import (
     tool_list,
 )
 from test_my_tools import ENTRIES, MY_TOOLS, connect, portal  # noqa: F401 (fixtures)
+from vans_mcp_server.my_tools_entries import entries_from_answer, known_tool_names
 
 ORDER_SNACK = {
     "tool_name": "order_snack",
@@ -303,7 +305,15 @@ def test_the_reason_of_a_broken_tool_is_one_line_of_at_most_300_characters(
 
 @pytest.mark.parametrize(
     "unreadable",
-    [{"reason": None}, {"file": 5}, {"line": "3"}, {"line": True}, {"usable": "no"}],
+    [
+        {"reason": None},
+        {"file": 5},
+        {"line": "3"},
+        {"line": True},
+        {"line": 10**4000},
+        {"usable": "no"},
+    ],
+    ids=["no reason", "file", "line as text", "line as yes", "huge line", "usable"],
 )
 def test_a_broken_tool_that_cannot_be_read_does_not_stop_the_others(
     direct, connect, unreadable  # noqa: F811
@@ -313,6 +323,65 @@ def test_a_broken_tool_that_cannot_be_read_does_not_stop_the_others(
     listed = listed_from(direct("classroom:1234"), connect, *tools)
 
     assert [tool["name"] for tool in listed] == ["my_whole"]
+
+
+@pytest.mark.parametrize(
+    "written, read",
+    [
+        ("\r\n\t \x00\u2028\u3000" * 70 + "用" * 600, "用" * 500),
+        ("\n" + "用" * 499 + "\n多", "用" * 499 + " "),
+        ("用" * 499 + "\n" * 50, "用" * 499),
+        ("甲\n\n乙 \n", "甲  乙"),
+        (" \n\x00", None),
+    ],
+    ids=["blanks before", "cut after a break", "blanks after", "breaks between", "only blanks"],
+)
+def test_blanks_around_a_text_do_not_count(
+    direct, connect, written, read  # noqa: F811
+):
+    [tool] = listed_from(direct("classroom:1234"), connect, snack(purpose=written))
+
+    _title, *purpose, _rules = tool["description"].split("\n")
+    assert purpose == ([] if read is None else [read])
+
+
+HUGE = 5_000_000  # characters. One frame of a Device can have about 16 MB
+
+
+@pytest.mark.parametrize("read", [entries_from_answer, known_tool_names])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"title": "x" * HUGE},
+        {"purpose": "x" * HUGE},
+        {"purpose": "\n" * HUGE},
+        {"tool_name": "x" * HUGE},
+        {"values": [value(label="x" * HUGE)]},
+        {"values": [value(name="x" * HUGE)]},
+        {"values": [{**value(), "type": "x" * HUGE}]},
+        {"values": [value()] * 100_000},
+        {"file": "x" * HUGE},
+        {"reason": "x" * HUGE},
+        {"line": 10**4000},
+    ],
+    ids=[
+        "title", "purpose", "blank purpose", "tool name", "label", "value name", "type",
+        "many values", "file", "reason", "line",
+    ],
+)  # fmt: skip
+def test_the_work_for_an_answer_does_not_grow_with_a_huge_part(change, read):
+    # Work on a whole part makes a copy of it. The memory shows this on each machine,
+    # and a time does not. The frame itself would hide it in a test through MCP.
+    answer = {"ok": True, "tools": [{**broken("a"), **change}]}
+
+    tracemalloc.start()
+    try:
+        read(answer)
+        _now, most = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert most < 200_000
 
 
 def test_usable_tools_come_first_and_both_groups_are_in_the_order_of_their_names(
