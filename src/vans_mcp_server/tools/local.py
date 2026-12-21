@@ -5,7 +5,7 @@ list_my_tools and use_my_tool are only for the accounts on a list (ADR 0007).
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Callable
+from typing import Annotated, Any, Awaitable, Callable
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import AuthContext
@@ -25,34 +25,41 @@ AsObject = Annotated[Any, WithJsonSchema({"type": "object", "additionalPropertie
 # The agent did not give the argument. None is not the same: the agent can send null.
 NOT_GIVEN = object()
 
+# Writes one call to mcp_usage: the name, the success, the milliseconds, the error.
+Record = Callable[[str, bool, int, str | None], None]
+
+
+async def answer_and_record(
+    call: Awaitable[dict[str, Any]], record: Record, usage_name: str
+) -> str:
+    """Wait for the relay's answer and give it as JSON text. Record it as ``usage_name``."""
+    timer = timed_tool()
+    answer: dict[str, Any] = {}
+    try:
+        with timer:
+            answer = await call
+        return to_json(answer)
+    finally:
+        ok = answer.get("ok") is True
+        record(usage_name, ok, timer.latency_ms, None if ok else str(answer.get("error")))
+
 
 def register_local_tools(
     mcp: FastMCP,
     relay: DeviceRelay,
     *,
     owner: Callable[[], Owner | None],
-    record: Callable[[str, bool, int, str | None], None],
+    record: Record,
     my_tools_testers: MyToolsTesters,
 ) -> None:
     """Add the Local Tools to ``mcp``. ``owner`` reads the caller from the request."""
 
     async def run(tool: str, arguments: dict[str, Any], device: str | None) -> str:
-        timer = timed_tool()
-        answer: dict[str, Any] = {}
-        try:
-            with timer:
-                if tool == "local_status":
-                    answer = await relay.call_every_device(owner(), tool, arguments)
-                else:
-                    answer = await relay.call(owner(), tool, arguments, device=device)
-            return to_json(answer)
-        finally:
-            record(
-                tool,
-                answer.get("ok") is True,
-                timer.latency_ms,
-                None if answer.get("ok") is True else str(answer.get("error")),
-            )
+        if tool == "local_status":
+            call = relay.call_every_device(owner(), tool, arguments)
+        else:
+            call = relay.call(owner(), tool, arguments, device=device)
+        return await answer_and_record(call, record, tool)
 
     common = {"destructiveHint": False, "openWorldHint": False}
 
