@@ -1,6 +1,6 @@
 # Device relay wire protocol
 
-This is the contract between VansPod (the Device) and vans-mcp-server (the relay). ADR 0005 records the design, and ADR 0007 records `list_my_tools`, `use_my_tool` and the Listed My Tools. **The parts about Listed My Tools and `list_refresh` are not built yet.** VansPod ADR 0013 and ADR 0019 record the Device side. The code is `src/vans_mcp_server/device_relay.py` and `src/vans_mcp_server/tools/local.py`.
+This is the contract between VansPod (the Device) and vans-mcp-server (the relay). ADR 0005 records the design, and ADR 0007 records `list_my_tools`, `use_my_tool` and the Listed My Tools. VansPod ADR 0013 and ADR 0019 record the Device side. The code is `device_relay.py`, `tools/local.py`, `tools/listed.py` and the `my_tools_*.py` files in `src/vans_mcp_server/`.
 
 ## Entry
 
@@ -113,7 +113,7 @@ These two calls are about My Tools: the tools that a student made in their own V
 
 The server sends these calls for the accounts in its setting `MY_TOOLS_TESTERS`. For all other accounts, the two tools do not exist. A Device does not know this setting.
 
-Not built yet: the server also sends these calls for the accounts in its setting `MY_TOOLS_DIRECT`:
+The server also sends these calls for the accounts in its setting `MY_TOOLS_DIRECT`:
 
 - When the agent calls a Listed My Tool, for example `my_order_snack`, the Device gets a normal `use_my_tool` call with `tool_name` `order_snack`.
 - When the server reads the list by itself, the Device gets `list_my_tools` with the mark `list_refresh`. The server does this when the platform asks for the tool list, and one time when the Device connects.
@@ -161,7 +161,7 @@ For `local_status`, the server sends the call to every Device of the owner at th
 
 ## 3. Replies from the Device
 
-Success. `result` can be any JSON value. The server gives it to the agent without change.
+Success. `result` can be any JSON value. The server gives it to the agent without change, except for two calls. For `save_image`, the agent gets the answer in section 5. For a call with `list_refresh`, no agent gets it: if it is a valid list of tools, the server makes the last list from it.
 
 ```json
 {"type": "result", "id": "6f1c0e...", "ok": true, "result": {"content": "print('hi')", "truncated": false}}
@@ -194,7 +194,7 @@ The server ignores a `result` with an unknown `id`, a frame that is not JSON, an
 
 ## 4. Cancel from the server
 
-The server waits 300 seconds for a reply. After that, it answers the agent with `device_timeout` and sends:
+The server waits 300 seconds for a reply to a call of the agent. (For a call with `list_refresh`, see section 2.) After that, it answers the agent with `device_timeout` and sends:
 
 ```json
 {"type": "cancel", "id": "6f1c0e..."}
@@ -236,14 +236,14 @@ Errors that the server makes itself:
 
 | `error` | When | Extra fields |
 |---|---|---|
-| `no_device` | The caller has no connected Device. `message` is the fixed hint: open VansPod, turn on 讓 Agent Builder 使用這台電腦, and sign in to Agent Builder as the same student as in VansPod: the same nickname, case included, or the same Google account. | none |
+| `no_device` | The caller has no connected Device. For a Listed My Tool, this error comes only when no last list has the tool. `message` is the fixed hint: open VansPod, turn on 允許 Agent 使用這台電腦, and sign in to Agent Builder as the same student as in VansPod: the same nickname, case included, or the same Google account. | none |
 | `device_required` | The caller has two or more Devices and did not give `device`. | `devices`: the names |
 | `unknown_device` | No Device of the caller has the name in `device`. | `devices`: the names |
 | `device_disconnected` | The Device closed while the call was in flight. It is not known if the work was done. | `device` |
 | `device_timeout` | No reply in 300 seconds. The server sent `cancel`. | `device` |
-| `my_tool_device_offline` (not built yet) | Only for a Listed My Tool: only computers that are not connected have this tool. Nothing ran. `message` names the computer and says how to open VansPod and VCStage there. | `devices`: the names |
-| `my_tool_not_on_list` (not built yet) | Only for a Listed My Tool: two or more computers are connected, and no last list has this tool. Nothing ran. `message` says to read the tool list again. | `devices`: the names |
-| `my_tool_on_several_devices` (not built yet) | Only for a Listed My Tool: two or more connected computers have this tool. Nothing ran. `message` asks the student to leave only one of them connected. | `devices`: the names |
+| `my_tool_device_offline` | Only for a Listed My Tool: only computers that are not connected have this tool. Nothing ran. `message` names the computer and says how to open VansPod and VCStage there. | `devices`: the names |
+| `my_tool_not_on_list` | Only for a Listed My Tool: two or more computers are connected, and no last list has this tool. Nothing ran. `message` says to read the tool list again. | `devices`: the names |
+| `my_tool_on_several_devices` | Only for a Listed My Tool: two or more connected computers have this tool. Nothing ran. `message` asks the student to leave only one of them connected. | `devices`: the names |
 
 ## 6. One machine
 

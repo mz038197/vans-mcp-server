@@ -1,6 +1,6 @@
 # Listed My Tools: what we know, how to test, when to turn off
 
-ADR 0007 records the design. This file is for the person who tests it on Agent Builder. Nothing here is built or deployed yet. Vans must agree to the deploy and to the sign-in to Agent Builder first.
+ADR 0007 records the design. This file is for the person who tests it on Agent Builder. Nobody has tested it on the platform yet. Vans must agree to the deploy and to the sign-in to Agent Builder first.
 
 ## What we know, and from where
 
