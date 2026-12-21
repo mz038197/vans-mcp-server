@@ -164,6 +164,196 @@ def test_without_a_list_the_built_in_tools_are_still_there(
     assert tool_list(client, ALICE, "/mcp/") == before
 
 
+# --- the limits of an entry -----------------------------------------------
+
+
+def snack(**changes) -> dict:
+    return {**ORDER_SNACK, **changes}
+
+
+def value(name: str = "a", label: str = "甲") -> dict:
+    return {"name": name, "label": label, "type": "text", "required": True}
+
+
+def listed_from(client, connect, *tools) -> list[dict]:  # noqa: F811
+    """The Listed My Tools, in the order of the list, when VCStage has ``tools``."""
+    connect(client, ALICE, answer=vcstage(*tools))
+    return [t for t in tool_list(client, ALICE, "/mcp/") if t["name"].startswith("my_")]
+
+
+@pytest.mark.parametrize("extra", ["", "多"])
+def test_a_long_text_is_cut_and_a_text_at_the_limit_is_whole(
+    direct, connect, extra  # noqa: F811
+):
+    long = snack(
+        title="名" * 40 + extra, purpose="用" * 500 + extra, values=[value(label="欄" * 100 + extra)]
+    )
+
+    [tool] = listed_from(direct("classroom:1234"), connect, long)
+
+    title, purpose, _rules = tool["description"].split("\n")
+    assert title == "學生自己做的工具：" + "名" * 40
+    assert purpose == "用" * 500
+    assert tool["inputSchema"]["properties"]["a"]["description"] == "欄" * 100
+
+
+@pytest.mark.parametrize("control", ["\n", "\r", "\t", "\x00", "\x1b", "\x7f", "\x85", "\u2028", "\u2029"])
+def test_control_characters_and_line_breaks_become_spaces(
+    direct, connect, control  # noqa: F811
+):
+    text = f"甲{control}乙"
+    messy = snack(title=text, purpose=text + control, values=[value(label=text)])
+
+    [tool] = listed_from(direct("classroom:1234"), connect, messy)
+
+    title, purpose, _rules = tool["description"].split("\n")
+    assert (title, purpose) == ("學生自己做的工具：甲 乙", "甲 乙")
+    assert tool["inputSchema"]["properties"]["a"]["description"] == "甲 乙"
+
+
+def values(count: int) -> list[dict]:
+    return [value(name=f"v{number}") for number in range(count)]
+
+
+@pytest.mark.parametrize(
+    "allowed, refused",
+    [
+        (snack(tool_name="a" * 61), snack(tool_name="a" * 62)),
+        (snack(tool_name="Order_2"), snack(tool_name="order-2")),
+        (snack(tool_name="note"), snack(tool_name="筆記")),
+        (snack(tool_name="a"), snack(tool_name="")),
+        (snack(values=values(20)), snack(values=values(21))),
+        (snack(values=[value("a" * 64)]), snack(values=[value("a" * 65)])),
+        (snack(values=[value("Name_2")]), snack(values=[value("name.2")])),
+        (snack(values=[value("name")]), snack(values=[value("名字")])),
+        (snack(values=[value("a")]), snack(values=[value("a\n")])),
+        (snack(values=[value("a"), value("b")]), snack(values=[value("a"), value("a")])),
+    ],
+    ids=[
+        "long tool name", "sign in tool name", "Chinese tool name", "no tool name",
+        "many values", "long value name", "sign in value name", "Chinese value name",
+        "line break in value name", "one value name two times",
+    ],
+)  # fmt: skip
+def test_a_tool_that_a_model_does_not_accept_is_not_listed(
+    direct, connect, allowed, refused  # noqa: F811
+):
+    client = direct("classroom:1234")
+    other = snack(tool_name="zz_other")
+
+    listed = listed_from(client, connect, refused, other)
+    assert [tool["name"] for tool in listed] == ["my_zz_other"]
+
+    listed = listed_from(client, connect, allowed, other)
+    assert [tool["name"] for tool in listed] == [f"my_{allowed['tool_name']}", "my_zz_other"]
+
+
+def test_list_my_tools_still_shows_a_tool_that_is_not_listed(
+    direct, connect  # noqa: F811
+):
+    client = direct("classroom:1234", testers="classroom:1234")
+    refused = snack(tool_name="a" * 62)
+
+    assert listed_from(client, connect, refused) == []
+    assert call_tool(client, ALICE, "list_my_tools")["result"]["tools"] == [refused]
+
+
+def broken(tool_name: str, **changes) -> dict:
+    """A tool that VCStage cannot use, as it describes it."""
+    found = snack(tool_name=tool_name, values=[], usable=False)
+    return {**found, "file": f"tools/{tool_name}.py", "line": 3, "reason": "語法錯誤。", **changes}
+
+
+def test_a_broken_tool_says_where_it_is_broken_and_why(
+    direct, connect  # noqa: F811
+):
+    [tool] = listed_from(direct("classroom:1234"), connect, broken("order_snack"))
+
+    assert tool["name"] == "my_order_snack"
+    title, state, purpose, _rules = tool["description"].split("\n")
+    assert title == "學生自己做的工具：登記點心"
+    assert state == "現在不能用：tools/order_snack.py 第 3 行：語法錯誤。"
+    assert purpose == "幫一位同學登記一份點心。"
+
+
+@pytest.mark.parametrize("extra", ["", "多"])
+def test_the_reason_of_a_broken_tool_is_one_line_of_at_most_300_characters(
+    direct, connect, extra  # noqa: F811
+):
+    long = broken("a", reason="錯\n" + "因" * 298 + extra)
+
+    [tool] = listed_from(direct("classroom:1234"), connect, long)
+
+    state = tool["description"].split("\n")[1]
+    assert state == "現在不能用：tools/a.py 第 3 行：錯 " + "因" * 298
+
+
+@pytest.mark.parametrize(
+    "unreadable",
+    [{"reason": None}, {"file": 5}, {"line": "3"}, {"line": True}, {"usable": "no"}],
+)
+def test_a_broken_tool_that_cannot_be_read_does_not_stop_the_others(
+    direct, connect, unreadable  # noqa: F811
+):
+    tools = [broken("half", **unreadable), broken("whole")]
+
+    listed = listed_from(direct("classroom:1234"), connect, *tools)
+
+    assert [tool["name"] for tool in listed] == ["my_whole"]
+
+
+def test_usable_tools_come_first_and_both_groups_are_in_the_order_of_their_names(
+    direct, connect  # noqa: F811
+):
+    tools = [broken("b"), snack(tool_name="d"), broken("a"), snack(tool_name="c")]
+
+    listed = listed_from(direct("classroom:1234"), connect, *tools)
+
+    assert [tool["name"] for tool in listed] == ["my_c", "my_d", "my_a", "my_b"]
+
+
+@pytest.mark.parametrize("usable, last", [(20, "my_t19"), (19, "my_a_broken")])
+def test_a_broken_tool_is_last_and_only_there_when_there_is_a_place(
+    direct, connect, usable, last  # noqa: F811
+):
+    names = [f"t{number:02}" for number in range(usable)]
+    tools = [broken("a_broken"), *(snack(tool_name=name) for name in reversed(names))]
+
+    listed = [t["name"] for t in listed_from(direct("classroom:1234"), connect, *tools)]
+
+    assert len(listed) == 20
+    assert listed[:usable] == [f"my_{name}" for name in names]
+    assert listed[-1] == last
+
+
+def test_the_21st_usable_tool_is_not_listed(direct, connect):  # noqa: F811
+    tools = [snack(tool_name=f"t{number:02}") for number in range(21)]
+
+    listed = [t["name"] for t in listed_from(direct("classroom:1234"), connect, *tools)]
+
+    assert listed == [f"my_t{number:02}" for number in range(20)]
+
+
+def test_a_tool_that_is_not_listed_takes_no_place(direct, connect):  # noqa: F811
+    tools = [snack(tool_name=f"a-{number}") for number in range(20)]
+
+    listed = listed_from(direct("classroom:1234"), connect, *tools, broken("z"))
+
+    assert [tool["name"] for tool in listed] == ["my_z"]
+
+
+def test_a_name_that_comes_two_times_is_one_entry_and_the_first_one_wins(
+    direct, connect  # noqa: F811
+):
+    tools = [snack(tool_name="a", title="第一"), snack(tool_name="a", title="第二")]
+    others = [snack(tool_name=f"t{number:02}") for number in range(19)]
+
+    listed = listed_from(direct("classroom:1234"), connect, *tools, *others)
+
+    assert len({tool["name"] for tool in listed}) == len(listed) == 20
+    assert listed[0]["description"].startswith("學生自己做的工具：第一\n")
+
+
 # --- a call ---------------------------------------------------------------
 
 
