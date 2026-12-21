@@ -96,7 +96,7 @@ Agent Builder has the setting `max_retries` for an MCP server, 3 by default. Its
 
 Step 2 needs this service to see that the platform closed the connection. Test that first. Step 2 also has two limits. Two equal calls at the same moment become one. A restart of this service forgets the first call.
 
-A late first run is also possible. If the platform stops waiting before the student decides, the student can still approve the call, and the tool runs. For a call of the agent, the relay sends `cancel` only after 300 seconds. When the limit of the platform is measured, make the 300 seconds shorter than that limit, as ADR 0005 says. Then VansPod closes the question in time.
+A late first run is also possible. If the platform stops waiting before the student decides, and this service does not see that, the student can still approve the call, and the tool runs. When the platform closes the MCP session, drops the TCP connection of the call, or sends `notifications/cancelled`, this service sees it, and the relay sends `cancel` at once (VC-395). If this service does not see it, the relay sends `cancel` for a call of the agent only after 300 seconds. When the limit of the platform is measured, make the 300 seconds shorter than that limit, as ADR 0005 says. Then VansPod closes the question in time.
 
 A Listed My Tool has the same risk, because it uses the same path. These steps apply to it too.
 
