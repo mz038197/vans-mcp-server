@@ -230,7 +230,19 @@ One Device:
 ]}
 ```
 
-`generate_image` with `save_to_device=true` answers with three MCP content blocks: a text line, the image, and one JSON text block for the save. The image is always there, also when the save fails.
+`generate_image` with `save_to_device=true` answers with three MCP content blocks: a text block, the image, and one JSON text block for the save. The image is always there, also when the save fails. Without `save_to_device`, the answer has only the first two blocks.
+
+The first text block has the Image Download Link, how long it is valid, and the suggested file name. The link is there with and without `save_to_device`, also when the save fails. The `save_image` call has the same `file_name`.
+
+```text
+已產生圖片（模型：<model>）。
+下載網址（10 分鐘內有效，不需要金鑰）：https://mcp.vanscoding.com/generated-images/<token>
+建議檔名：image-20261201-101500.png
+```
+
+A GET of the link needs no key and answers with the image bytes, the image type and the file name. A link that is expired or wrong, or whose image was dropped to make room, answers HTTP 404. An image above 100 MB has no link: the text block then has only the first line.
+
+The JSON text block is one of these:
 
 ```json
 {"saved": true, "device": "ALICE-LAPTOP", "path": "images/image-20261201-101500.png"}

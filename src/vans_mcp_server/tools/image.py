@@ -122,6 +122,7 @@ async def save_to_device(
     owner: Owner | None,
     image: GeneratedImage,
     *,
+    file_name: str,
     device: str | None,
 ) -> dict[str, Any]:
     """Send the image to one Device of ``owner``; say where it was saved, or why not."""
@@ -131,7 +132,7 @@ async def save_to_device(
         {
             "data": base64.b64encode(image.data).decode("ascii"),
             "mime_type": image.mime_type,
-            "file_name": suggested_file_name(image.mime_type),
+            "file_name": file_name,
         },
         device=device,
     )

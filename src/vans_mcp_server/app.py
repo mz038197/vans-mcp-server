@@ -14,7 +14,13 @@ from googleapiclient.errors import HttpError
 from mcp.types import ImageContent, TextContent
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
+from starlette.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.websockets import WebSocket
 
@@ -31,6 +37,13 @@ from vans_mcp_server.cancel_on_disconnect import CancelToolWithPost, PostEndMidd
 from vans_mcp_server.database import warn_if_router_database_url
 from vans_mcp_server.device_relay import DeviceRelay, owner_from_claims
 from vans_mcp_server.errors import ToolArgumentError
+from vans_mcp_server.image_downloads import (
+    DOWNLOAD_PATH,
+    KEEP_MINUTES,
+    DownloadableImage,
+    ImageDownloads,
+    keep_links_out_of_logs,
+)
 from vans_mcp_server.listed_tools_accounts import ListedToolsAccounts
 from vans_mcp_server.oauth.discord_connect import DiscordConnectState
 from vans_mcp_server.oauth.google import GoogleOAuthService
@@ -54,6 +67,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
 logger = logging.getLogger("vans_mcp_server")
+keep_links_out_of_logs()
 _signal_forwarder = start_signal_forwarding()
 warn_if_router_database_url(logger)
 
@@ -64,6 +78,7 @@ oauth_store = OAuthConnectionStore.from_env(oauth=google_oauth)
 discord_connect = DiscordConnectState.from_env()
 # Cloud tools call the router with the caller's own key (ADR 0005).
 router = RouterClient(vcr_url=auth.key_check.vcr_url)
+image_downloads = ImageDownloads()
 
 
 def _public_url() -> str:
@@ -1536,6 +1551,26 @@ async def web_fetch(urls: list[str], query: str | None = None) -> str:
     )
 
 
+def _image_text(image: image_tools.GeneratedImage, file_name: str) -> str:
+    """The first text block of generate_image, with a new Image Download Link.
+
+    An image that is too large to keep has no link.
+    """
+    token = image_downloads.put(
+        DownloadableImage(
+            data=image.data, mime_type=image.mime_type, file_name=file_name
+        )
+    )
+    drawn = f"已產生圖片（模型：{image.model}）。"
+    if token is None:
+        return drawn
+    return (
+        f"{drawn}\n"
+        f"下載網址（{KEEP_MINUTES} 分鐘內有效，不需要金鑰）：{_public_url()}{DOWNLOAD_PATH}{token}\n"
+        f"建議檔名：{file_name}"
+    )
+
+
 @mcp.tool(
     name="generate_image",
     annotations={
@@ -1578,18 +1613,26 @@ async def generate_image(
             refusal = TextContent(type="text", text=to_json(result))
             return ToolResult(content=[refusal])
         ok = True
+        file_name = image_tools.suggested_file_name(result.mime_type)
+        saved: dict[str, Any] | None = None
+        if save_to_device:
+            saved = await image_tools.save_to_device(
+                device_relay,
+                owner_from_claims(_claims()),
+                result,
+                file_name=file_name,
+                device=device,
+            )
+        # After the save: the link is then new when the agent gets it.
         content: list[TextContent | ImageContent] = [
-            TextContent(type="text", text=f"已產生圖片（模型：{result.model}）。"),
+            TextContent(type="text", text=_image_text(result, file_name)),
             ImageContent(
                 type="image",
                 data=base64.b64encode(result.data).decode("ascii"),
                 mimeType=result.mime_type,
             ),
         ]
-        if save_to_device:
-            saved = await image_tools.save_to_device(
-                device_relay, owner_from_claims(_claims()), result, device=device
-            )
+        if saved is not None:
             content.append(TextContent(type="text", text=to_json(saved)))
         return ToolResult(content=content)
     except Exception as exc:
@@ -1598,6 +1641,21 @@ async def generate_image(
         raise
     finally:
         _record("generate_image", ok, timer.latency_ms, err)
+
+
+LINK_NOT_VALID_SENTENCE = "網址無效或已過期，請重新產生圖片。"
+
+
+async def download_image(request: Request) -> Response:
+    """The image of an Image Download Link. The link needs no key."""
+    headers = {"Cache-Control": "no-store"}
+    image = image_downloads.get(request.path_params["token"])
+    if image is None:
+        return PlainTextResponse(
+            LINK_NOT_VALID_SENTENCE, status_code=404, headers=headers
+        )
+    headers["Content-Disposition"] = f'attachment; filename="{image.file_name}"'
+    return Response(image.data, media_type=image.mime_type, headers=headers)
 
 
 async def mcp_oauth_metadata(_request: Request) -> JSONResponse:
@@ -1909,6 +1967,7 @@ app = Starlette(
         Route("/health", health, methods=["GET"]),
         Route("/privacy", legal.privacy, methods=["GET"]),
         Route("/terms", legal.terms, methods=["GET"]),
+        Route(DOWNLOAD_PATH + "{token:path}", download_image, methods=["GET"]),
         WebSocketRoute("/device", device_entry),
         Route("/connect/google/start", connect_google_start, methods=["GET"]),
         Route("/connect/google/callback", connect_google_callback, methods=["GET"]),
