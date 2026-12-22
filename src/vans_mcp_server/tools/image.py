@@ -20,6 +20,7 @@ from vans_mcp_server.device_relay import DeviceRelay, Owner
 from vans_mcp_server.router_client import (
     REFUSAL_SENTENCES,
     UPSTREAM_SENTENCE,
+    AnswerLimit,
     RouterClient,
     RouterRefusal,
 )
@@ -27,6 +28,16 @@ from vans_mcp_server.tools.answers import refusal
 
 IMAGES_PATH = "/v1/images"
 IMAGE_MODELS_PATH = "/v1/images/models"
+# Only for the call that draws. The other calls to the router keep its default.
+IMAGE_LIMIT = AnswerLimit(
+    seconds=240.0,
+    refusal=RouterRefusal(
+        code="image_timeout",
+        message=(
+            "圖片畫太久，這次沒有拿到。請先問使用者要不要再試，不要自動重試。"
+        ),
+    ),
+)
 MAX_PROMPT_CHARS = 4000
 INVALID_PROMPT_SENTENCE = f"prompt 必須是 1 到 {MAX_PROMPT_CHARS} 個字元的圖片描述。"
 
@@ -99,7 +110,10 @@ async def generate(
             "image_generation_disabled", REFUSAL_SENTENCES["image_generation_disabled"]
         )
     answer = await router.post(
-        IMAGES_PATH, {"model": model, "prompt": prompt}, api_key=api_key
+        IMAGES_PATH,
+        {"model": model, "prompt": prompt},
+        api_key=api_key,
+        limit=IMAGE_LIMIT,
     )
     if isinstance(answer, RouterRefusal):
         return answer.payload()

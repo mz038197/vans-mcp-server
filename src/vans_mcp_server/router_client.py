@@ -9,11 +9,13 @@ Chinese sentence that the agent can pass on to the student.
 from __future__ import annotations
 
 import logging
+from contextlib import nullcontext
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, AsyncContextManager
 
 import httpx
 
+from vans_mcp_server.device_relay import Clock
 from vans_mcp_server.key_check import key_prefix
 from vans_mcp_server.tools.answers import refusal
 
@@ -61,6 +63,14 @@ class RouterRefusal:
         return refusal(self.code, self.message)
 
 
+@dataclass(frozen=True)
+class AnswerLimit:
+    """How long one slow call may take, and what the agent gets after that."""
+
+    seconds: float
+    refusal: RouterRefusal
+
+
 def refusal_sentence(status_code: int, code: str | None) -> str:
     if code and code in REFUSAL_SENTENCES:
         return REFUSAL_SENTENCES[code]
@@ -80,12 +90,18 @@ class RouterClient:
         self.vcr_url = vcr_url.rstrip("/")
         self.transport = transport
         self.timeout_seconds = timeout_seconds
+        self.clock = Clock()
 
     async def post(
-        self, path: str, body: dict[str, Any], *, api_key: str
+        self,
+        path: str,
+        body: dict[str, Any],
+        *,
+        api_key: str,
+        limit: AnswerLimit | None = None,
     ) -> dict[str, Any] | RouterRefusal:
-        """POST ``body`` to ``path`` as the key holder."""
-        return await self._send("POST", path, body, api_key=api_key)
+        """POST ``body`` to ``path`` as the key holder. ``limit`` is for a slow answer."""
+        return await self._send("POST", path, body, api_key=api_key, limit=limit)
 
     async def get(self, path: str, *, api_key: str) -> dict[str, Any] | RouterRefusal:
         """GET ``path`` as the key holder."""
@@ -110,19 +126,42 @@ class RouterClient:
         return None
 
     async def _send(
-        self, method: str, path: str, body: dict[str, Any] | None, *, api_key: str
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None,
+        *,
+        api_key: str,
+        limit: AnswerLimit | None = None,
     ) -> dict[str, Any] | RouterRefusal:
+        timeout = httpx.Timeout(self.timeout_seconds)
+        whole_call: AsyncContextManager[Any] = nullcontext()
+        if limit is not None:
+            timeout = httpx.Timeout(limit.seconds, connect=self.timeout_seconds)
+            # httpx starts its read limit again after each part of the answer.
+            whole_call = self.clock.timeout(limit.seconds)
         try:
-            async with httpx.AsyncClient(
-                transport=self.transport, timeout=self.timeout_seconds
-            ) as http:
-                response = await http.request(
-                    method,
-                    self.vcr_url + path,
-                    json=body,
-                    headers={"Authorization": f"Bearer {api_key}"},
+            async with whole_call:
+                async with httpx.AsyncClient(
+                    transport=self.transport, timeout=timeout
+                ) as http:
+                    response = await http.request(
+                        method,
+                        self.vcr_url + path,
+                        json=body,
+                        headers={"Authorization": f"Bearer {api_key}"},
+                    )
+        except (TimeoutError, httpx.HTTPError) as exc:
+            if limit is not None and isinstance(
+                exc, (TimeoutError, httpx.ReadTimeout, httpx.WriteTimeout)
+            ):
+                logger.error(
+                    "router %s gave no answer in %g s for key %s",
+                    path,
+                    limit.seconds,
+                    key_prefix(api_key),
                 )
-        except httpx.HTTPError as exc:
+                return limit.refusal
             logger.error(
                 "router %s unreachable (%s) for key %s",
                 path,
