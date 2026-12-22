@@ -240,7 +240,7 @@ The first text block has the Image Download Link, how long it is valid, and the 
 建議檔名：image-20261201-101500.png
 ```
 
-A GET of the link needs no key and answers with the image bytes, the image type and the file name. A link that is expired or wrong, or whose image was dropped to make room, answers HTTP 404. An image above 100 MB has no link: the text block then has only the first line.
+A GET of the link needs no key and answers with the image bytes, the image type and the file name. A link that is expired or wrong, or whose image was dropped to make room, answers HTTP 404. An image above 200 MB has no link: the text block then has only the first line.
 
 The JSON text block is one of these:
 

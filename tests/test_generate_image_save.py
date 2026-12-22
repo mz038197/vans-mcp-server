@@ -110,7 +110,7 @@ def test_with_no_device_the_image_comes_back_with_the_hint(app_with_router):
 
 
 def test_without_a_link_the_no_device_hint_is_the_one_of_the_other_tools(app_with_router):
-    too_large = PNG_BYTES + bytes(100 * 1024 * 1024)
+    too_large = PNG_BYTES + bytes(200 * 1024 * 1024)
     encoded = base64.b64encode(too_large).decode()
     router = FakeImageRouter(image=(200, {"data": [{"b64_json": encoded}]}))
     app_module = app_with_router(router)

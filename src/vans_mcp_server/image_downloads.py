@@ -15,7 +15,7 @@ from vans_mcp_server.device_relay import Clock
 
 DOWNLOAD_PATH = "/generated-images/"
 KEEP_MINUTES = 10
-MAX_TOTAL_BYTES = 100 * 1024 * 1024
+MAX_TOTAL_BYTES = 200 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ class _Kept:
 
 
 class ImageDownloads:
-    """Keeps each image for 10 minutes, and 100 MB in total at most."""
+    """Keeps each image for 10 minutes, and 200 MB in total at most."""
 
     def __init__(self) -> None:
         self.clock = Clock()

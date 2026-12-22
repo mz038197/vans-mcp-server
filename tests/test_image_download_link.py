@@ -147,8 +147,8 @@ def test_each_link_gives_only_its_own_image(start):
     assert downloads == [first, second]
 
 
-def test_above_100_mb_in_total_the_oldest_image_goes_first(start):
-    images = [picture(mark, 40 * MB) for mark in (b"1", b"2", b"3")]
+def test_above_200_mb_in_total_the_oldest_image_goes_first(start):
+    images = [picture(mark, 80 * MB) for mark in (b"1", b"2", b"3")]
     app_module = start(SeveralImages(*images))
 
     with TestClient(app_module.app) as client:
@@ -161,8 +161,8 @@ def test_above_100_mb_in_total_the_oldest_image_goes_first(start):
     assert third.content == images[2]
 
 
-def test_an_image_above_100_mb_has_no_link_and_drops_no_other_image(start):
-    small, large = picture(b"1", 100), picture(b"2", 100 * MB + 1)
+def test_an_image_above_200_mb_has_no_link_and_drops_no_other_image(start):
+    small, large = picture(b"1", 100), picture(b"2", 200 * MB + 1)
     app_module = start(SeveralImages(small, large))
 
     with TestClient(app_module.app) as client:
