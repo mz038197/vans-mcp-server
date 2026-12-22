@@ -104,8 +104,13 @@ mcp = FastMCP(
         "that match) under the same switch; each page says ok, its text or error, "
         "and truncated when it was cut. "
         "generate_image draws one image from a prompt with the class's image models "
-        "and returns it as image content; with save_to_device=true the student's "
-        "computer also saves it under images/ in the Project Folder after approval."
+        "and returns it as image content, with a download link that works for "
+        f"{KEEP_MINUTES} minutes without a key. "
+        "If you can run commands on the student's computer, save the image with the "
+        "download link and do not use save_to_device. "
+        "If you cannot run commands there, use save_to_device=true to save it, and do "
+        "not show the link to the student: the student's computer (VansPod) then saves "
+        "it under images/ in the Project Folder after approval."
     ),
     # The SDK would check a student's values against the tool of another student with
     # the same name. False, not left out: an environment variable cannot turn it on.
@@ -1551,22 +1556,26 @@ async def web_fetch(urls: list[str], query: str | None = None) -> str:
     )
 
 
-def _image_text(image: image_tools.GeneratedImage, file_name: str) -> str:
-    """The first text block of generate_image, with a new Image Download Link.
-
-    An image that is too large to keep has no link.
-    """
+def _new_download_link(image: image_tools.GeneratedImage, file_name: str) -> str | None:
+    """A new Image Download Link. None: the image is too large to keep."""
     token = image_downloads.put(
         DownloadableImage(
             data=image.data, mime_type=image.mime_type, file_name=file_name
         )
     )
+    return None if token is None else f"{_public_url()}{DOWNLOAD_PATH}{token}"
+
+
+def _image_text(
+    image: image_tools.GeneratedImage, file_name: str, link: str | None
+) -> str:
+    """The first text block of generate_image."""
     drawn = f"已產生圖片（模型：{image.model}）。"
-    if token is None:
+    if link is None:
         return drawn
     return (
         f"{drawn}\n"
-        f"下載網址（{KEEP_MINUTES} 分鐘內有效，不需要金鑰）：{_public_url()}{DOWNLOAD_PATH}{token}\n"
+        f"下載網址（{KEEP_MINUTES} 分鐘內有效，不需要金鑰）：{link}\n"
         f"建議檔名：{file_name}"
     )
 
@@ -1589,6 +1598,13 @@ async def generate_image(
     Uses the Image Generation Models that the teacher checked for the class.
     A refusal comes back as {"error", "message"}; pass the message on to the student.
 
+    The first text block has a download link and a suggested file name. The link
+    works for 10 minutes and needs no key. How to save the image as a file:
+    - If you can run commands on the student's computer, download the image from the
+      download link into the project, and do not use save_to_device.
+    - If you cannot run commands there, use save_to_device=true, and do not show the
+      link to the student.
+
     With save_to_device=true, the image is also sent to the student's computer
     (VansPod), which saves it under images/ in the Project Folder after the student
     approves. The answer then has a JSON text block: {"saved": true, "device",
@@ -1596,7 +1612,8 @@ async def generate_image(
 
     Args:
         prompt: What the image should show, up to 4000 characters.
-        save_to_device: Also save the image on the student's computer.
+        save_to_device: Also save the image on the student's computer through VansPod.
+            Only for an agent that cannot run commands on that computer.
         device: The computer name from local_status. Used only with save_to_device;
             may be omitted when exactly one computer is connected.
     """
@@ -1624,8 +1641,11 @@ async def generate_image(
                 device=device,
             )
         # After the save: the link is then new when the agent gets it.
+        link = _new_download_link(result, file_name)
+        if link and saved is not None and saved.get("error") == "no_device":
+            saved["message"] = image_tools.SAVE_WITH_LINK_HINT + saved["message"]
         content: list[TextContent | ImageContent] = [
-            TextContent(type="text", text=_image_text(result, file_name)),
+            TextContent(type="text", text=_image_text(result, file_name, link)),
             ImageContent(
                 type="image",
                 data=base64.b64encode(result.data).decode("ascii"),

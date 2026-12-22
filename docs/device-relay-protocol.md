@@ -250,13 +250,15 @@ The JSON text block is one of these:
 {"saved": false, "error": "no_device", "message": "..."}
 ```
 
+For `no_device`, `message` first says that an agent that can run commands on the student's computer can save the image with the link. The fixed hint from the table below follows. When the image has no link, `message` is only the fixed hint.
+
 A failed save keeps `error`, `message`, and, when present, `device` and `devices` from the errors below. If the image generation is refused, nothing is sent to a Device.
 
 Errors that the server makes itself:
 
 | `error` | When | Extra fields |
 |---|---|---|
-| `no_device` | The caller has no connected Device. For a Listed My Tool, this error comes only when no last list has the tool. `message` is the fixed hint: open VansPod, turn on 允許 Agent 使用這台電腦, and sign in to Agent Builder as the same student as in VansPod: the same nickname, case included, or the same Google account. | none |
+| `no_device` | The caller has no connected Device. For a Listed My Tool, this error comes only when no last list has the tool. `message` is the fixed hint: open VansPod, turn on 允許 Agent 使用這台電腦, and sign in to Agent Builder as the same student as in VansPod: the same nickname, case included, or the same Google account. `generate_image` adds a sentence about the link before the hint (see above). | none |
 | `device_required` | The caller has two or more Devices and did not give `device`. | `devices`: the names |
 | `unknown_device` | No Device of the caller has the name in `device`. | `devices`: the names |
 | `device_disconnected` | The Device closed while the call was in flight. It is not known if the work was done. | `device` |
