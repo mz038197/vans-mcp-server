@@ -111,9 +111,9 @@ Failure replies use the error codes in section 3 (for example `denied`, `approva
 
 These two calls are about My Tools: the tools that a student made in their own VCStage project (ADR 0007). The Device passes them to the VCStage of the Project Folder. The rules for the route and for the `device` argument are the same as for `read_file`.
 
-The server sends these calls for the accounts in its setting `MY_TOOLS_TESTERS`. For all other accounts, the two tools do not exist. A Device does not know this setting.
+The server sends these calls when the agent of any account calls one of the two tools.
 
-The server also sends these calls for the accounts in its setting `MY_TOOLS_DIRECT`:
+The server also sends these calls for the accounts in its setting `MY_TOOLS_DIRECT`. A Device does not know this setting:
 
 - When the agent calls a Listed My Tool, for example `my_order_snack`, the Device gets a normal `use_my_tool` call with `tool_name` `order_snack`.
 - When the server reads the list by itself, the Device gets `list_my_tools` with the mark `list_refresh`. The server does this when the platform asks for the tool list, and one time when the Device connects.

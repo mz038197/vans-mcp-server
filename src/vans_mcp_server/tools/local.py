@@ -1,7 +1,4 @@
-"""The Local Tools. This service never runs them; it forwards them to a Device (ADR 0005).
-
-list_my_tools and use_my_tool are only for the accounts on a list (ADR 0007).
-"""
+"""The Local Tools. This service never runs them; it forwards them to a Device (ADR 0005)."""
 
 from __future__ import annotations
 
@@ -9,13 +6,11 @@ import asyncio
 from typing import Annotated, Any, Awaitable, Callable
 
 from fastmcp import FastMCP
-from fastmcp.server.auth import AuthContext
 from fastmcp.tools import Tool
 from mcp.types import ToolAnnotations
 from pydantic import Field, WithJsonSchema
 
 from vans_mcp_server.device_relay import DeviceRelay, Owner
-from vans_mcp_server.my_tools_testers import MyToolsTesters
 from vans_mcp_server.tools.answers import to_json
 from vans_mcp_server.usage import timed_tool
 
@@ -54,7 +49,6 @@ def register_local_tools(
     *,
     owner: Callable[[], Owner | None],
     record: Record,
-    my_tools_testers: MyToolsTesters,
 ) -> None:
     """Add the Local Tools to ``mcp``. ``owner`` reads the caller from the request."""
 
@@ -190,14 +184,8 @@ def register_local_tools(
         """
         return await run("bash", {"command": command}, device)
 
-    def for_testers(_context: AuthContext) -> bool:
-        # FastMCP asks this on each request. When it is False, the tool is not in
-        # tools/list, and a call gets "Unknown tool".
-        return my_tools_testers.include(owner())
-
     @mcp.tool(
         name="list_my_tools",
-        auth=for_testers,
         annotations={
             "title": "List the tools the student made (My Tools)",
             "readOnlyHint": True,
@@ -251,7 +239,6 @@ def register_local_tools(
     use_my_tool_tool = Tool.from_function(
         use_my_tool,
         name="use_my_tool",
-        auth=for_testers,
         annotations=ToolAnnotations(
             title="Use a tool the student made (student approves)",
             readOnlyHint=False,

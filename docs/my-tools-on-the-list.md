@@ -38,8 +38,7 @@ To turn it off:
 
 1. Choose a time when no class runs. The change restarts the service and drops each Device for a moment. For condition 4, do not wait.
 2. Make `MY_TOOLS_DIRECT` empty.
-3. Make sure that the accounts are in `MY_TOOLS_TESTERS`, so that they have the two shared tools.
-4. Look at two accounts in a new chat. They must not see a name with `my_`, and `list_my_tools` and `use_my_tool` must work.
+3. Look at two accounts in a new chat. They must not see a name with `my_`, and `list_my_tools` and `use_my_tool` must work.
 
 ## The test with two accounts
 
@@ -47,7 +46,7 @@ You need two student accounts, A and B, in the same Class Session, the same Spac
 
 Prepare:
 
-1. Put the accounts in `MY_TOOLS_TESTERS`. Leave `MY_TOOLS_DIRECT` empty.
+1. Leave `MY_TOOLS_DIRECT` empty.
 2. On A, make `order_snack` with the values `name` and `snack`, and `only_a`. Write "帳號 A" in each purpose.
 3. On B, make `order_snack` with the one value `count`, and `only_b`. Write "帳號 B" in each purpose.
 4. Open the MCP tool picker of the agent. Write down if it has 全部工具（含未來新增）. If it has, choose it.

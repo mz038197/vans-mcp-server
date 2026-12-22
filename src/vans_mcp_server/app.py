@@ -31,11 +31,7 @@ from vans_mcp_server.cancel_on_disconnect import CancelToolWithPost, PostEndMidd
 from vans_mcp_server.database import warn_if_router_database_url
 from vans_mcp_server.device_relay import DeviceRelay, owner_from_claims
 from vans_mcp_server.errors import ToolArgumentError
-from vans_mcp_server.my_tools_testers import (
-    LISTED_TOOLS_SETTING,
-    SHARED_TOOLS_SETTING,
-    MyToolsTesters,
-)
+from vans_mcp_server.my_tools_testers import MyToolsTesters
 from vans_mcp_server.oauth.discord_connect import DiscordConnectState
 from vans_mcp_server.oauth.google import GoogleOAuthService
 from vans_mcp_server.oauth.store import OAuthConnectionStore
@@ -1884,14 +1880,13 @@ register_local_tools(
     device_relay,
     owner=lambda: owner_from_claims(_claims()),
     record=_record,
-    my_tools_testers=MyToolsTesters.from_env(SHARED_TOOLS_SETTING),
 )
 register_listed_my_tools(
     mcp,
     device_relay,
     owner=lambda: owner_from_claims(_claims()),
     record=_record,
-    accounts=MyToolsTesters.from_env(LISTED_TOOLS_SETTING),
+    accounts=MyToolsTesters.from_env(),
 )
 
 

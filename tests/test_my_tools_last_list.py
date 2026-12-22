@@ -116,8 +116,8 @@ def pool(clock):
 
 @pytest.fixture
 def start(direct, clock):  # noqa: F811
-    def run(accounts: str | None = "classroom:1234", *, testers: str | None = None):
-        client = direct(accounts, testers=testers)
+    def run(accounts: str | None = "classroom:1234"):
+        client = direct(accounts)
         client.app_module.device_relay.clock = clock
         return client
 
@@ -616,7 +616,7 @@ def test_a_device_that_is_lost_before_its_welcome_is_not_connected(
 def test_only_a_list_that_the_service_reads_has_the_mark(
     start, connect, entry  # noqa: F811
 ):
-    client = start(testers="classroom:1234")
+    client = start()
     device = connect(client, ALICE, answer=vcstage(ORDER_SNACK))
     until(lambda: device.seen, "no question on connect")
 
