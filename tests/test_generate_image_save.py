@@ -156,7 +156,7 @@ def test_the_descriptions_say_which_agent_saves_with_the_link(app_with_router, e
         assert "The bash tool of this service does not count" in text[can:cannot]
         assert "download link" in text[can:cannot]
         assert "do not use save_to_device" in text[can:cannot]
-        assert "save_to_device=true to save it" in text[cannot:]
+        assert "save_to_device=true to save the image" in text[cannot:]
         assert "do not show the link to the student" in text[cannot:]
 
 

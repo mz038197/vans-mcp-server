@@ -110,9 +110,8 @@ mcp = FastMCP(
         "the image with the download link. "
         "In that case, do not use save_to_device. "
         "The bash tool of this service does not count as your own terminal. "
-        "If you cannot run commands there in your own terminal, use "
-        "save_to_device=true to save it. "
-        "In that case, do not show the link to the student. "
+        "If you cannot run commands there in your own terminal, do not show the link to "
+        "the student. Use save_to_device=true to save the image. "
         "After the student approves, VansPod saves the image under images/ in the "
         "Project Folder."
     ),
@@ -1608,9 +1607,8 @@ async def generate_image(
       the image with the download link. Put the file in the project. In that case,
       do not use save_to_device.
       The bash tool of this service does not count as your own terminal.
-    - If you cannot run commands there in your own terminal, use
-      save_to_device=true to save it. In that case, do not show the link to the
-      student.
+    - If you cannot run commands there in your own terminal, do not show the link to
+      the student. Use save_to_device=true to save the image.
 
     With save_to_device=true, the image is also sent to the student's computer
     (VansPod), which saves it under images/ in the Project Folder after the student
