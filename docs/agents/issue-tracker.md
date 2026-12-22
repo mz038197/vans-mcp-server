@@ -64,7 +64,7 @@ An issue is named by its key, such as `<KEY>-123`. Write the key in full, never 
 - **Count open blockers**: `jira issue list -q 'issue in linkedIssues("<CHILD-KEY>", "is blocked by") AND status != "In Review" AND statusCategory != Done' --plain --no-headers --columns key`. "No result found" (exit code 1) means the ticket is startable.
 - **Move an issue**: `jira issue move <KEY>-123 "<status>"`, with a status from **Project settings**.
 - **Comment on an issue**: `jira issue comment add <KEY>-123 --no-input --template -` with the body on stdin.
-- **Apply / remove labels**: `jira issue edit <KEY>-123 -l <label> --no-input` adds a label; `-l -<label>` (a leading minus) removes one.
+- **Apply / remove labels**: `jira issue edit <KEY>-123 -l <label> --no-input </dev/null` adds a label; `-l -<label>` (a leading minus) removes one. Keep `</dev/null` (Bash): without `--body`, `jira issue edit` reads a new description from stdin, also with `--no-input`, and waits forever.
 - **Close**: post the explanation as a comment, then `jira issue move <KEY>-123 "Done"`. For a won't-fix close, add `-R "Won't Do"` with the project's won't-fix resolution name, and keep the `wontfix` label.
 - **Close the spec**: after you close a `Subtask`, wait a few seconds for the search index, then run `jira issue list -q 'parent = <STORY-KEY> AND statusCategory != Done' --plain --no-headers --columns key`. When it prints "No result found", every ticket is done: post a comment that lists the closed tickets, then `jira issue move <STORY-KEY> "Done"`.
 
