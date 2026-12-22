@@ -113,7 +113,7 @@ These two calls are about My Tools: the tools that a student made in their own V
 
 The server sends these calls when the agent of any account calls one of the two tools.
 
-The server also sends these calls for the accounts in its setting `MY_TOOLS_DIRECT`. A Device does not know this setting:
+A Device does not know the setting `MY_TOOLS_DIRECT` of the server. The server also sends these calls for the accounts in that setting:
 
 - When the agent calls a Listed My Tool, for example `my_order_snack`, the Device gets a normal `use_my_tool` call with `tool_name` `order_snack`.
 - When the server reads the list by itself, the Device gets `list_my_tools` with the mark `list_refresh`. The server does this when the platform asks for the tool list, and one time when the Device connects.
