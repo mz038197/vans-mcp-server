@@ -44,7 +44,7 @@ INVALID_PROMPT_SENTENCE = f"prompt 必須是 1 到 {MAX_PROMPT_CHARS} 個字元�
 SAVE_TOOL = "save_image"
 # Comes before the fixed no_device hint, which tells how to open VansPod.
 SAVE_WITH_LINK_HINT = (
-    "如果你能在學生的電腦上執行指令，請直接用這次回覆裡的下載網址存檔。"
+    "如果你能用自己的終端機在學生的電腦上執行指令，請直接用這次回覆裡的下載網址存檔。"
     "如果不能，不要把網址貼給學生，請把下面的說明轉告學生。"
 )
 EXTENSIONS = {

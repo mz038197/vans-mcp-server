@@ -105,7 +105,7 @@ def test_with_no_device_the_image_comes_back_with_the_hint(app_with_router):
     assert save["error"] == "no_device"
     message = save["message"]
     assert 0 <= message.find("下載網址") < message.find("請打開 VansPod")
-    assert "執行指令" in message
+    assert "用自己的終端機在學生的電腦上執行指令" in message
     assert "http" not in message
 
 
@@ -148,9 +148,12 @@ def test_the_descriptions_say_which_agent_saves_with_the_link(app_with_router, e
 
     for description in (server, tool):
         text = " ".join(description.split())
-        can = text.index("If you can run commands on the student's computer")
+        can = text.index(
+            "If you can run commands in your own terminal on the student's computer"
+        )
         cannot = text.index("If you cannot run commands there")
         assert can < cannot
+        assert "The bash tool of this server does not count" in text[can:cannot]
         assert "download link" in text[can:cannot]
         assert "do not use save_to_device" in text[can:cannot]
         assert "save_to_device=true" in text[cannot:]

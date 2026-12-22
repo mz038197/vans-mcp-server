@@ -250,7 +250,7 @@ The JSON text block is one of these:
 {"saved": false, "error": "no_device", "message": "..."}
 ```
 
-For `no_device`, `message` first says that an agent that can run commands on the student's computer can save the image with the link. The fixed hint from the table below follows. When the image has no link, `message` is only the fixed hint.
+For `no_device`, `message` first tells an agent how to save the image with the link. This is for an agent that can run commands in its own terminal on the student's computer. The `bash` tool of this server does not count. The fixed hint from the table below follows. When the image has no link, `message` is only the fixed hint.
 
 A failed save keeps `error`, `message`, and, when present, `device` and `devices` from the errors below. If the image generation is refused, nothing is sent to a Device.
 
