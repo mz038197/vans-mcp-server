@@ -151,12 +151,12 @@ def test_the_descriptions_say_which_agent_saves_with_the_link(app_with_router, e
         can = text.index(
             "If you can run commands in your own terminal on the student's computer"
         )
-        cannot = text.index("If you cannot run commands there")
+        cannot = text.index("If you cannot run commands there in your own terminal")
         assert can < cannot
-        assert "The bash tool of this server does not count" in text[can:cannot]
+        assert "The bash tool of this service does not count" in text[can:cannot]
         assert "download link" in text[can:cannot]
         assert "do not use save_to_device" in text[can:cannot]
-        assert "save_to_device=true" in text[cannot:]
+        assert "save_to_device=true to save it" in text[cannot:]
         assert "do not show the link to the student" in text[cannot:]
 
 

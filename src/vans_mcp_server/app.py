@@ -109,8 +109,9 @@ mcp = FastMCP(
         "If you can run commands in your own terminal on the student's computer, save "
         "the image with the download link. "
         "In that case, do not use save_to_device. "
-        "The bash tool of this server does not count as your own terminal. "
-        "If you cannot run commands there, use save_to_device=true. "
+        "The bash tool of this service does not count as your own terminal. "
+        "If you cannot run commands there in your own terminal, use "
+        "save_to_device=true to save it. "
         "In that case, do not show the link to the student. "
         "After the student approves, VansPod saves the image under images/ in the "
         "Project Folder."
@@ -1606,9 +1607,10 @@ async def generate_image(
     - If you can run commands in your own terminal on the student's computer, save
       the image with the download link. Put the file in the project. In that case,
       do not use save_to_device.
-      The bash tool of this server does not count as your own terminal.
-    - If you cannot run commands there, use save_to_device=true. In that case, do
-      not show the link to the student.
+      The bash tool of this service does not count as your own terminal.
+    - If you cannot run commands there in your own terminal, use
+      save_to_device=true to save it. In that case, do not show the link to the
+      student.
 
     With save_to_device=true, the image is also sent to the student's computer
     (VansPod), which saves it under images/ in the Project Folder after the student
@@ -1619,7 +1621,7 @@ async def generate_image(
         prompt: What the image should show, up to 4000 characters.
         save_to_device: Also save the image on the student's computer through VansPod.
             Only for an agent that cannot run commands there in its own terminal.
-            The bash tool of this server does not count.
+            The bash tool of this service does not count.
         device: The computer name from local_status. Used only with save_to_device;
             may be omitted when exactly one computer is connected.
     """
