@@ -19,10 +19,10 @@ from mcp.types import ListToolsRequest, ToolAnnotations
 from pydantic import PrivateAttr
 
 from vans_mcp_server.device_relay import DeviceRelay, Owner
+from vans_mcp_server.listed_tools_accounts import ListedToolsAccounts
 from vans_mcp_server.my_tools_entries import PREFIX
 from vans_mcp_server.my_tools_lists import MyToolsLists
 from vans_mcp_server.my_tools_routing import use_listed_my_tool
-from vans_mcp_server.my_tools_testers import MyToolsTesters
 from vans_mcp_server.tools.local import Record, answer_and_record
 
 USAGE_NAME = "my_tool_direct"
@@ -40,7 +40,7 @@ def register_listed_my_tools(
     *,
     owner: Callable[[], Owner | None],
     record: Record,
-    accounts: MyToolsTesters,
+    accounts: ListedToolsAccounts,
 ) -> None:
     """Add the Listed My Tools to ``mcp``. ``owner`` reads the caller from the request."""
     mcp.add_provider(_ListedMyTools(relay, owner, record, accounts))
@@ -62,7 +62,7 @@ class _ListedMyTools(Provider):
         relay: DeviceRelay,
         owner: Callable[[], Owner | None],
         record: Record,
-        accounts: MyToolsTesters,
+        accounts: ListedToolsAccounts,
     ) -> None:
         super().__init__()
         self._relay = relay

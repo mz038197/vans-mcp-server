@@ -18,12 +18,12 @@ _SETTING = "MY_TOOLS_DIRECT"
 _ACCOUNT = re.compile(r"(classroom|personal):([0-9]+)")
 
 
-class MyToolsTesters:
+class ListedToolsAccounts:
     def __init__(self, accounts: frozenset[tuple[str, int]]) -> None:
         self._accounts = accounts
 
     @classmethod
-    def from_env(cls) -> MyToolsTesters:
+    def from_env(cls) -> ListedToolsAccounts:
         accounts = set()
         for entry in (os.environ.get(_SETTING) or "").split(","):
             entry = entry.strip()
@@ -40,5 +40,5 @@ class MyToolsTesters:
         return cls(frozenset(accounts))
 
     def include(self, owner: Owner | None) -> bool:
-        """An account is a tester in each of its Class Sessions."""
+        """An account on the list counts in each of its Class Sessions."""
         return owner is not None and (owner.kind, owner.user_id) in self._accounts

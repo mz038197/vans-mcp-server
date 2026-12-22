@@ -10,6 +10,7 @@ import logging
 from dataclasses import dataclass, field, replace
 
 from vans_mcp_server.device_relay import Device, DeviceRelay, Owner
+from vans_mcp_server.listed_tools_accounts import ListedToolsAccounts
 from vans_mcp_server.my_tools_entries import (
     MOST_KNOWN_TOOLS,
     PREFIX,
@@ -18,7 +19,6 @@ from vans_mcp_server.my_tools_entries import (
     first_entries,
     known_tool_names,
 )
-from vans_mcp_server.my_tools_testers import MyToolsTesters
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ class _Question:
 
 
 class MyToolsLists:
-    def __init__(self, relay: DeviceRelay, accounts: MyToolsTesters) -> None:
+    def __init__(self, relay: DeviceRelay, accounts: ListedToolsAccounts) -> None:
         self._relay = relay
         self._accounts = accounts
         self._last: dict[tuple[Owner, str], LastList] = {}
