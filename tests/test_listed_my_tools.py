@@ -53,11 +53,11 @@ BOTH = "classroom:1234,classroom:5678"
 def direct(portal, monkeypatch):  # noqa: F811
     """Start the service with one value of MY_TOOLS_DIRECT (None: not set)."""
 
-    def start(accounts: str | None, *, testers: str | None = None):
+    def start(accounts: str | None):
         monkeypatch.delenv("MY_TOOLS_DIRECT", raising=False)
         if accounts is not None:
             monkeypatch.setenv("MY_TOOLS_DIRECT", accounts)
-        return portal(testers)
+        return portal()
 
     return start
 
@@ -266,7 +266,7 @@ def test_a_tool_that_a_model_does_not_accept_is_not_listed(
 def test_list_my_tools_still_shows_a_tool_that_is_not_listed(
     direct, connect  # noqa: F811
 ):
-    client = direct("classroom:1234", testers="classroom:1234")
+    client = direct("classroom:1234")
     refused = snack(tool_name="a" * 62)
 
     assert listed_from(client, connect, refused) == []
@@ -519,7 +519,7 @@ def test_a_students_tool_with_a_built_in_name_does_not_change_the_built_in_tool(
 
 
 def test_no_built_in_tool_has_the_prefix(direct):
-    tools = tool_list(direct(None, testers="classroom:1234"), ALICE, "/mcp/")
+    tools = tool_list(direct(None), ALICE, "/mcp/")
 
     assert MY_TOOLS <= {tool["name"] for tool in tools}
     assert my_tools(tools) == {}
@@ -601,15 +601,24 @@ def test_another_class_session_of_the_same_student_gets_nothing(
 
 
 @pytest.mark.parametrize("entry", ENTRIES)
-@pytest.mark.parametrize("accounts", [None, "", "classroom:5678", "personal:1234"])
+@pytest.mark.parametrize(
+    "accounts",
+    [
+        *(None, "", "  ", ","),
+        *("classroom:5678", "personal:1234", "classroom:12345"),
+        *("1234", "classroom:", "student:1234"),
+    ],
+)
 def test_an_account_that_is_not_on_the_list_sees_no_change(
     direct, connect, entry, accounts  # noqa: F811
 ):
-    before = tool_list(direct(None, testers="classroom:1234"), ALICE, entry)
-    client = direct(accounts, testers="classroom:1234")
+    before = tool_list(direct(None), ALICE, entry)
+    client = direct(accounts)
     device = connect(client, ALICE, answer=vcstage(ORDER_SNACK))
 
-    assert tool_list(client, ALICE, entry) == before
+    tools = tool_list(client, ALICE, entry)
+    assert tools == before
+    assert MY_TOOLS <= {tool["name"] for tool in tools}
     refused = call_tool_result(client, ALICE, "my_order_snack", entry=entry)
     assert refused["isError"] is True
     assert refused["content"][0]["text"] == "Unknown tool: 'my_order_snack'"
@@ -620,17 +629,40 @@ def test_an_account_that_is_not_on_the_list_sees_no_change(
         assert call_tool(client, ALICE, tool, entry=entry)["ok"] is True
 
 
-def test_the_two_settings_do_not_change_each_other(direct, connect):  # noqa: F811
-    only_listed = direct("classroom:1234")
-    connect(only_listed, ALICE, answer=vcstage(ORDER_SNACK))
-    names = {tool["name"] for tool in tool_list(only_listed, ALICE, "/mcp/")}
-    assert "my_order_snack" in names
-    assert not MY_TOOLS & names
+@pytest.mark.parametrize("entry", ENTRIES)
+def test_an_account_on_the_list_also_has_the_two_shared_tools(
+    direct, connect, entry  # noqa: F811
+):
+    client = direct("classroom:1234")
+    connect(client, ALICE, answer=vcstage(ORDER_SNACK))
 
-    both = direct("classroom:1234", testers="classroom:1234")
-    connect(both, ALICE, answer=vcstage(ORDER_SNACK))
-    names = {tool["name"] for tool in tool_list(both, ALICE, "/mcp/")}
+    names = {tool["name"] for tool in tool_list(client, ALICE, entry)}
+
     assert {"my_order_snack", *MY_TOOLS} <= names
+    for tool in ("list_my_tools", "use_my_tool", "my_order_snack"):
+        assert call_tool(client, ALICE, tool, entry=entry)["ok"] is True
+
+
+@pytest.mark.parametrize(
+    "accounts", ["classroom:5678, classroom:1234", "personal:1,,classroom:1234,"]
+)
+def test_the_list_holds_several_accounts_divided_by_commas(
+    direct, connect, accounts  # noqa: F811
+):
+    client = direct(accounts)
+    connect(client, ALICE, answer=vcstage(ORDER_SNACK))
+
+    assert set(my_tools(tool_list(client, ALICE, "/mcp/"))) == {"my_order_snack"}
+
+
+def test_a_bad_entry_is_logged_and_the_other_entries_still_count(
+    direct, connect, caplog  # noqa: F811
+):
+    client = direct("student:99,classroom:1234")
+    connect(client, ALICE, answer=vcstage(ORDER_SNACK))
+
+    assert "MY_TOOLS_DIRECT: ignored 'student:99'" in caplog.text
+    assert set(my_tools(tool_list(client, ALICE, "/mcp/"))) == {"my_order_snack"}
 
 
 # --- usage ----------------------------------------------------------------
