@@ -230,7 +230,19 @@ One Device:
 ]}
 ```
 
-`generate_image` with `save_to_device=true` answers with three MCP content blocks: a text line, the image, and one JSON text block for the save. The image is always there, also when the save fails.
+`generate_image` with `save_to_device=true` answers with three MCP content blocks: a text block, the image, and one JSON text block for the save. The image is always there, also when the save fails. Without `save_to_device`, the answer has only the first two blocks.
+
+The first text block has the Image Download Link, how long it is valid, and the suggested file name. The link is there with and without `save_to_device`, also when the save fails. The `save_image` call has the same `file_name`.
+
+```text
+已產生圖片（模型：<model>）。
+下載網址（10 分鐘內有效，不需要金鑰）：https://mcp.vanscoding.com/generated-images/<token>
+建議檔名：image-20261201-101500.png
+```
+
+A GET of the link needs no key and answers with the image bytes, the image type and the file name. A link that is expired or wrong, or whose image was dropped to make room, answers HTTP 404. An image above 200 MB has no link: the text block then has only the first line.
+
+The JSON text block is one of these:
 
 ```json
 {"saved": true, "device": "ALICE-LAPTOP", "path": "images/image-20261201-101500.png"}
@@ -238,13 +250,15 @@ One Device:
 {"saved": false, "error": "no_device", "message": "..."}
 ```
 
+For `no_device`, `message` first tells an agent how to save the image with the link. This is for an agent that can run commands in its own terminal on the student's computer. The fixed hint from the table below follows. When the image has no link, `message` is only the fixed hint.
+
 A failed save keeps `error`, `message`, and, when present, `device` and `devices` from the errors below. If the image generation is refused, nothing is sent to a Device.
 
 Errors that the server makes itself:
 
 | `error` | When | Extra fields |
 |---|---|---|
-| `no_device` | The caller has no connected Device. For a Listed My Tool, this error comes only when no last list has the tool. `message` is the fixed hint: open VansPod, turn on 允許 Agent 使用這台電腦, and sign in to Agent Builder as the same student as in VansPod: the same nickname, case included, or the same Google account. | none |
+| `no_device` | The caller has no connected Device. For a Listed My Tool, this error comes only when no last list has the tool. `message` is the fixed hint: open VansPod, turn on 允許 Agent 使用這台電腦, and sign in to Agent Builder as the same student as in VansPod: the same nickname, case included, or the same Google account. `generate_image` adds a sentence about the link before the hint (see above). | none |
 | `device_required` | The caller has two or more Devices and did not give `device`. | `devices`: the names |
 | `unknown_device` | No Device of the caller has the name in `device`. | `devices`: the names |
 | `device_disconnected` | The Device closed while the call was in flight. It is not known if the work was done. | `device` |

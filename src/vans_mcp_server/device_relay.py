@@ -115,7 +115,7 @@ Authenticate = Callable[[str], Awaitable[AccessToken | KeyRefusal]]
 
 
 class Clock:
-    """The time of the relay and of the last lists. A test puts its own clock here."""
+    """The time of this service. A test puts its own clock in its place."""
 
     def now(self) -> float:
         return time.monotonic()

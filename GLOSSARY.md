@@ -36,6 +36,18 @@ _Avoid_: the key string as the identity, a match across Class Sessions
 A tool that runs in this service and calls the router with the caller's own key: `web_search`, `web_fetch`, and `generate_image`. The teacher's switches and image shelf apply. It needs no Device.
 _Avoid_: Local Tool, a call with the service credential
 
+**Image Download Link** (圖片下載網址):
+A short-lived address of one image that `generate_image` made. Whoever has it can download that image, and nothing else, until it expires or this service drops the image.
+_Avoid_: a permanent address, an image library, `save_to_device`
+
+**Coding Agent**:
+The AI coding tool on the student's own computer, for example in VS Code. It can run commands on that computer with its own terminal, so it saves an image with the Image Download Link.
+_Avoid_: Remote Agent, Local Tool
+
+**Remote Agent**:
+An agent that runs in the cloud, for example in Agent Builder. It reaches the student's computer only through this service and the student's Device: with a Local Tool, a Listed My Tool, or `save_to_device`.
+_Avoid_: Coding Agent, Agent Builder (only one product of this kind)
+
 **Device**:
 One VansPod connected to this service for Local Tools, named by its computer name. It belongs to the student and Class Session that the Key Check answers for its Classroom API Key. A call reaches only a Device with the same Owner as the caller. One student may have several Devices at once. A new connection with the same Owner and computer name replaces the older one.
 _Avoid_: a match by the key string, a match across Class Sessions, a new connection with another name replacing the older one
