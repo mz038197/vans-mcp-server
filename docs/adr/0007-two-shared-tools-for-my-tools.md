@@ -1,6 +1,6 @@
 # Each My Tool is on the tool list of its student, and two shared tools are the fallback
 
-Status: the two shared tools were accepted on 2026-12-20. Vans agreed to them in a comment on Jira VC-333. Vans agreed to the part "My Tools on the list" on 2026-12-21, also on Jira VC-333. Amends ADR 0005: the two new Local Tools and the Listed My Tools are offered only to the accounts on two lists. vcstage ADR 0006 and VansPod ADR 0019 record the other two parts of the path.
+Status: the two shared tools were accepted on 2026-12-20. Vans agreed to them in a comment on Jira VC-333. Vans agreed to the part "My Tools on the list" on 2026-12-21, also on Jira VC-333. On 2026-12-22, Vans agreed on Jira VC-442 that every account gets the two shared tools. Before that, only the accounts in the setting `MY_TOOLS_TESTERS` got them. Amends ADR 0005: this ADR adds two Local Tools for every account, and Listed My Tools for the accounts on a list. vcstage ADR 0006 and VansPod ADR 0019 record the other two parts of the path.
 
 Each student makes different tools in a VCStage project. The students of a class share one MCP server in Agent Builder, and a built-in tool here is fixed in the code. So this service adds two Local Tools that are the same for everybody, and the student's own computer answers what the real tools are.
 
@@ -10,8 +10,8 @@ With two shared tools, the agent must first think of `list_my_tools`. In a local
 
 - **`list_my_tools` and `use_my_tool`.** `use_my_tool` takes `tool_name`, for example `order_snack`, and `values`, an object. Tool names and value names are English. The Chinese names come from VCStage. Both also take `device`, with the same rules as `read_file`. This service does not check the tool name or the values. VCStage does.
 - **The answer of VCStage is the `result`.** A tool that fails, or a name that does not exist, is still `ok: true` at the relay. Inside `result`, VCStage says `ok: false`. The relay does the same for a `bash` command with a non-zero exit code. The relay passes on only `error` and `message` of a failed reply, so the list of existing tools would be lost there.
-- **Off by default, with a list of accounts.** The setting `MY_TOOLS_TESTERS` holds the accounts that get the two tools, each as key kind and user id, for example `classroom:1234`. When it is empty or missing, nobody gets them. All other accounts do not have the two tools on their list, and a call gets the same "Unknown tool" answer as a name that does not exist. The check runs on each request with the identity from the Key Check, on both `/mcp` and `/mcp-oauth`.
-- **No text about the two tools in the server instructions.** Every account reads the same instructions.
+- **For every account.** Each account that passes the Key Check has the two tools on its list and can call them, on both `/mcp` and `/mcp-oauth`. This is the same as for `read_file`. There is no setting that turns them off.
+- **No text about the two tools in the server instructions.** The instructions do not name `read_file` or `bash` either. The descriptions of the two tools say how to use them.
 - **Usage.** `mcp_usage` records `list_my_tools` or `use_my_tool`. It does not record the student's tool name or values. `success` means that VCStage answered, not that the student's tool worked.
 
 ## Decision: My Tools on the list
@@ -20,7 +20,7 @@ A Listed My Tool is one My Tool as its own entry in `tools/list`. "Built-in tool
 
 ### Who gets them
 
-- **Its own switch.** The setting `MY_TOOLS_DIRECT` has the same form as `MY_TOOLS_TESTERS`. When it is empty or missing, nobody gets Listed My Tools, and this service does not read the list of any computer by itself. The two settings do not change each other. An account on both gets the Listed My Tools and the two shared tools. Then `list_my_tools` can find a new tool that the platform does not show yet.
+- **Its own switch.** The setting `MY_TOOLS_DIRECT` holds the accounts that get Listed My Tools, each as key kind and user id, for example `classroom:1234`. When it is empty or missing, nobody gets Listed My Tools, and this service does not read the list of any computer by itself. The setting does not change the two shared tools, so an account on the list has both. Then `list_my_tools` can find a new tool that the platform does not show yet.
 - **Only the tools of the Owner.** On each request, this service takes the Owner from the Key Check, on both `/mcp` and `/mcp-oauth`. A list shows only tools from the computers of this Owner. A call goes only to a Device of this Owner, also when the platform shows the name to another student.
 
 ### Names
@@ -109,14 +109,16 @@ A Listed My Tool has the same risk, because it uses the same path. These steps a
 - **An empty list when the computer is off**: rejected. The agent could only say that the tool does not exist, and not how to open it.
 - **A `device` argument on each Listed My Tool**: rejected. It could have the same name as a student's value.
 - **The last lists in the database**: rejected. The tools of a student would stay in the cloud. After a restart, each Device connects again and gives its list.
-- **Only the words "in test" in the tool description**: rejected. Each agent would still see the tools, and could use them.
+- **Keep the list of accounts for the two shared tools**: rejected on 2026-12-22. On that day, neither `MY_TOOLS_TESTERS` nor `MY_TOOLS_DIRECT` was set on Fly, so no agent could use My Tools through this service. A student who can connect to this service must be able to use them.
+- **A setting that turns the two shared tools off for everybody**: rejected on 2026-12-22. They use the same path as `read_file` and `bash`, which have no such setting. To turn them off, change the code and deploy.
+- **A sentence about `list_my_tools` in the server instructions**: not now. It could help the agent to look at the list first, but we have no test that shows this.
+- **Only the words "in test" in the description of a Listed My Tool, and no list of accounts**: rejected. Each agent would still see the tools, and could use them.
 - **A separate test service on Fly**: rejected. It needs its own secrets, router credential and OAuth setup.
 
 ## Consequences
 
-- We tried the account list on 2026-12-20 in a temporary test, which is not in the repo, with FastMCP 3.4.4 and the code of this service: the list of the other accounts did not change, on both entries.
-- We do not know if Agent Builder keeps one tool list for a whole Space. If it does, other students could see the two names after a tester loads the list. A call from them still gets "Unknown tool". Then use a separate Space for the test, with its own MCP server entry on its own path, so the list of the class never has the two names.
-- The same is true for Listed My Tools, and it is worse: classmates could read the names and the purposes of each other. We also did not find in the documents if someone must tick each new MCP tool. `docs/my-tools-on-the-list.md` says when to empty `MY_TOOLS_DIRECT` and use only the two shared tools.
+- A student with a VansPod that does not know the two tools also sees them. A call then gets `unknown_tool` from that VansPod, with a message that asks the student to update it.
+- We do not know if Agent Builder keeps one tool list for a whole Space. For the two shared tools this does not matter, because every account has the same two. For Listed My Tools it does: classmates could read the names and the purposes of each other. We also did not find in the documents if someone must tick each new MCP tool. `docs/my-tools-on-the-list.md` says when to empty `MY_TOOLS_DIRECT` and use only the two shared tools.
 - We tried Listed My Tools on 2026-12-21 in two temporary tests, which are not in the repo, with FastMCP 3.4.4, the MCP SDK 1.28.1 and the code of this service. Two accounts got only their own tools in 40 lists at the same time. With a slow Device and an empty memory of the SDK, a built-in call took 2 seconds without the rule "asks no computer", and 0.03 seconds with it.
 - A student can write any text in the purpose, also instructions for the agent. The limits and the fixed first words do not stop that. The text reaches only the agent of the same student, as long as the platform does not share the list.
 - When VCStage does not know a tool, its answer names the tools without the prefix. The agent must add it or read the list again.
