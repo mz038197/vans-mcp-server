@@ -4,7 +4,7 @@
 
 - `flyctl auth login`
 - Squarespace DNS：`mcp.vanscoding.com` → Fly（對齊 `ai.vanscoding.com` 做法）
-- GitHub repo secret：`FLY_API_TOKEN`（push `main` 後，Tests 通過才自動 deploy）
+- GitHub repo secret：`FLY_API_TOKEN`（PR 合併到 `main` 後，確認測過才自動 deploy，見下面〈自動〉）
 
 ## Secrets
 
@@ -107,11 +107,33 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-fly.ps1
 
 ### 自動（GitHub Actions）
 
-`git push origin main` → `.github/workflows/tests.yml`（Tests）→ 通過 → `.github/workflows/fly-deploy.yml` → `flyctl deploy`。
+PR 的 `Tests` 通過 → 合併到 `main` → [`.github/workflows/fly-deploy.yml`](../.github/workflows/fly-deploy.yml) 確認測過的內容 → `flyctl deploy`。
 
-- Tests 在每個 PR 和每次 push `main` 時跑。Tests 失敗，就不部署。
-- 部署前，`fly-deploy.yml` 再查一次：這個 commit 在 push 時的 Tests 有通過，而且還是 `main` 的最新 commit。舊的 commit 不會蓋掉新的。
-- 在 Actions 頁手動執行 `Fly Deploy`（`main`）：只有在這個 commit 的 Tests 已經通過時才部署。
+`Tests` 只在 PR 上跑。合併到 `main` 後不再跑 `Tests`。
+
+部署前，[`scripts/check_tested.py`](../scripts/check_tested.py) 向 GitHub 確認下面每一項。有一項不符合或查不到，就不部署，也不會自動重測。原因寫在 Fly Deploy 的 log。
+
+- 這個 commit 是由合併到 `main` 的 PR 產生的。
+- PR 的分支在這個 repo，不是 fork。
+- PR 的最後一個 commit 有通過的 `Tests`。
+- 合併時，PR 的分支已經有最新的 `main`。
+- 合併後的內容和 PR 分支的內容完全相同。
+
+所以這些情況不會部署：
+
+- 從 fork 開的 PR。
+- 沒有經過 PR，直接推到 `main` 的 commit。
+- 用 rebase 合併有多個 commit 的 PR。請改用 merge commit 或 squash。
+
+合併前，先把 PR 的分支更新到最新的 `main`，等 `Tests` 再通過一次。這個做法上線前就開著的 PR 也要這樣做，因為舊的 `Tests` 紀錄不算數。
+
+確認沒有通過時，開一個新的 PR，照上面的步驟測試和合併。如果原因是向 GitHub 查不到結果，稍後從 Actions 頁手動部署就好。
+
+`main` 已經有更新的 commit 時，舊 commit 不部署。
+
+也可以在 GitHub 的 **Actions → Fly Deploy → Run workflow** 選 `main` 手動部署。這樣部署也做同樣的確認。`scripts\deploy-fly.ps1` 不做這些確認。
+
+每次部署都會斷開所有 Device（見上面）。不要在上課時合併。
 
 一次性設定 deploy token：
 
