@@ -1,27 +1,24 @@
-# fly-deploy.yml finds this workflow by this name and by the file name tests.yml.
-# If you change either one, change fly-deploy.yml too.
 name: Tests
+# scripts/check_tested.py reads the start of this title: the pull request that the run tested. Change them together.
+run-name: "#${{ github.event.pull_request.number }} into ${{ github.base_ref }}: ${{ github.event.pull_request.title }}"
 
-# Runs the test suite on every pull request and on every push to main.
-# fly-deploy.yml deploys main only after this workflow passed on the same commit.
+# Runs all tests on every pull request. No tests run after a merge: before a deploy, scripts/check_tested.py makes sure
+# that the pull request passed with exactly the files of main.
 # This workflow needs no secrets. The Postgres password below is a throwaway
 # value for the CI service container only.
 
 on:
   pull_request:
-  push:
-    branches:
-      - main
 
 permissions:
   contents: read
 
 concurrency:
   group: tests-${{ github.ref }}
-  # Cancel an older run only on a pull request. Each push to main keeps its own run.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true # a new commit in the pull request makes the older run useless
 
 jobs:
+  # The protection of main needs a check with the name "pytest".
   pytest:
     name: pytest
     runs-on: ubuntu-latest
